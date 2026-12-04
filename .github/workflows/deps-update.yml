@@ -7,7 +7,7 @@ name: Nightly Dependency Update
 #            exists, bump the patch version, tag vX.Y.Z, push and start release.yml
 #
 # A patch is published when there is something to ship (scripts/ci/unreleased.nu):
-#   * any library was upgraded here (runtime or dev tooling), or
+#   * a runtime dependency was upgraded here (dev tooling alone never ships), or
 #   * a library update was merged since the last tag (Dependabot, via auto-merge.yml), or
 #   * feat / fix / perf commits are waiting.
 # No changes => nothing is committed, tagged or released.
@@ -31,6 +31,7 @@ on:
 permissions:
   contents: write
   actions: write
+  issues: write # open an issue when the nightly fails
 
 # Never cancel mid-run: a half-finished push/tag would leave main inconsistent.
 concurrency:
@@ -200,3 +201,20 @@ jobs:
         run: gh workflow run release.yml --repo "${{ github.repository }}" -f tag="${{ steps.bump.outputs.tag }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # A red nightly (expired token, broken gate) must be seen the same day: open one
+  # issue per failing run history, comment on it while it stays red.
+  notify-failure:
+    needs: [update, verify, release]
+    if: ${{ always() && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install nushell
+        uses: hustcer/setup-nu@1b8faed9a8ff673c8ce0beae243e0b72d0787241 # v3
+        with:
+          version: "0.116.1"
+      - name: Open or update the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: nu scripts/ci/notify_failure.nu
