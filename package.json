@@ -44,11 +44,11 @@
     "@stablelib/ed25519": "2.1.1"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "^1.4.0",
-    "@types/bun": "^1.4.4",
+    "@earendil-works/pi-coding-agent": "^1.8.0",
+    "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "typebox": "^1.4.7"
+    "typebox": "^1.4.8"
   }
 }
