@@ -1,0 +1,52 @@
+{
+  "name": "pi-dispatcher",
+  "version": "0.1.0",
+  "description": "Routes bulk file reading and pattern-based code generation to a cheaper worker model of your choice, keeping the main model's context small.",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "tokens",
+    "delegation",
+    "subagent",
+    "model-routing"
+  ],
+  "license": "MIT",
+  "author": "Sorin Albu-Irimies",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sorinirimies/pi-dispatcher.git"
+  },
+  "homepage": "https://github.com/sorinirimies/pi-dispatcher#readme",
+  "files": [
+    "extensions",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/dispatcher.ts"
+    ]
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "audit": "bun audit",
+    "fuzz": "nu scripts/ci/fuzz.nu",
+    "check": "nu scripts/ci/quality_gate.nu"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "overrides": {
+    "undici": "8.12.3",
+    "minimatch": "11.0.3"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.4.0",
+    "@types/bun": "^1.4.4",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "typebox": "^1.4.7"
+  }
+}

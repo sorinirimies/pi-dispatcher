@@ -1,0 +1,103 @@
+# pi-dispatcher
+
+[![npm](https://img.shields.io/npm/v/pi-dispatcher.svg)](https://www.npmjs.com/package/pi-dispatcher)
+[![CI](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/ci.yml/badge.svg)](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Audit](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/security.yml/badge.svg)](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/security.yml)
+[![Fuzz](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/fuzz.yml/badge.svg)](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/fuzz.yml)
+
+Routes the grunt work of a coding agent to a cheaper model **you choose**, and keeps the expensive model for the thinking.
+
+Most of what an agent does is I/O: reading five files to answer a question about one method, writing a test that follows the twenty next to it. That is a lot of tokens and almost no reasoning. pi-dispatcher adds two tools that hand that work to a worker model, and a hook that makes the agent use them instead of reading big files whole. Inspired by Spotify's [Portal "shunt" plugin](https://engineering.atspotify.com/2026/9/portal-by-spotify-cut-my-claude-code-token-usage-by-90) (about 90% fewer tokens on bulk reads), but it runs inside pi, with any model pi can reach, and needs no extra service.
+
+A [pi](https://github.com/earendil-works/pi-coding-agent) extension.
+
+## Install
+
+```bash
+pi install npm:pi-dispatcher
+```
+
+Then choose your workers. List what pi can reach, pick a cheap and fast model, and set it:
+
+```
+/dispatcher models
+/dispatcher model bulk-reader ollama/qwen3.8:latest
+/dispatcher model code-writer ollama/deepseek-v4.1-flash:cloud
+```
+
+Until a worker is chosen nothing is redirected: the agent reads files as usual.
+
+## What it does
+
+| Part | What happens |
+|---|---|
+| `bulk_read` tool | A worker reads the files and answers one question. Only the answer (bullets, no prose) comes back; the files never enter the main context. |
+| `code_write` tool | A worker writes a file that follows the patterns in the reference files. The code goes straight to disk and the agent gets one line back. A reference is required: without one the worker would write code that fits nothing. |
+| Hook | `read` of a text file longer than `minLines` (default 350) without `offset`/`limit`, and plain `cat`/`less`/`more`/`bat` of one, is blocked with a message that tells the agent exactly how to call `bulk_read`. Targeted reads and piped commands (`cat f \| rg x`) pass. The enforcement lives in the hook, so it adds no prompt tokens. |
+
+Layered like Spotify's design, so it degrades gracefully: the hook blocks the expensive read, the block message carries the usage, and the tool does the work.
+
+### What is never delegated
+
+- **Editing.** A worker's summary has no reliable line numbers. `bulk_read` says so, and reads with `offset`/`limit` always pass, so the agent reads the exact section before editing.
+- **Reasoning.** Questions that match `refuse` (root cause, race conditions, deadlocks, thread safety, vulnerabilities, debugging) are returned to the agent with a note to do them itself. The worker finds surface patterns, not subtle bugs.
+- **Secrets.** `.env`, keys, certificates, `.npmrc`, `credentials`, `~/.ssh` and `~/.aws` never go to a worker (many workers are cloud models). Add more with `deny`.
+- **Small reads.** Below `minLines` a round trip costs more than it saves.
+
+### Limits (a worker call is a network round trip)
+
+Each profile has a timeout (default 30 s), a token cap and an input cap (`maxInputChars`, `maxFiles`). On a timeout, a cut-off answer or a worker error the tool tells the agent to split the job or read the files itself; a `code_write` whose output was cut off writes nothing.
+
+## Profiles: pick the worker, swap it freely
+
+A profile is a worker: model, temperature, token cap, timeout and instructions. Two ship built in, `bulk-reader` (kind `read`) and `code-writer` (kind `write`). Add your own for other jobs (docs, translation, review summaries) and select it with the tool's `profile` argument.
+
+Configuration is layered, field by field: built-in defaults, then `<agent dir>/dispatcher.json` (user), then `.pi/dispatcher.json` in the project. The extension only ever writes the user file.
+
+```json
+{
+  "minLines": 350,
+  "profiles": {
+    "bulk-reader": { "model": "ollama/qwen3.8:latest", "temperature": 0.2 },
+    "code-writer": { "model": "ollama/deepseek-v4.1-flash:cloud", "timeoutMs": 60000 },
+    "doc-writer": { "kind": "write", "model": "ollama/glm-5.3-flash:cloud", "instructions": "Write concise Markdown docs." }
+  },
+  "refuse": ["\\b(root cause|race condition|deadlock)\\b"],
+  "deny": ["config/prod.*"]
+}
+```
+
+A model is `provider/id`, exactly as pi lists it. Fork a profile in the project file and it takes precedence over the user's, like a forked mode in Portal.
+
+## Commands
+
+- `/dispatcher`: status, profiles and savings
+- `/dispatcher [on|off]`: enable or disable
+- `/dispatcher min <lines>`: lines above which a read goes to the worker
+- `/dispatcher models`: models pi can reach
+- `/dispatcher model <profile> <provider/id>`: choose a worker (`none` clears it)
+- `/dispatcher allow <path>`: allow one full read of `<path>` this session
+
+## Savings
+
+Every delegation appends one line to `<agent dir>/dispatcher-savings.jsonl` (tokens kept out of the main context, the worker model, what the worker used). [pi-tokenburn](https://github.com/sorinirimies/pi-tokenburn) shows them next to its other savings, and `/dispatcher` prints the totals.
+
+## Works with
+
+- [pi-read-guard](https://github.com/sorinirimies/pi-read-guard): when `bulk_read` is available its block message points to it too, so the two never give conflicting advice.
+- [pi-squeeze](https://github.com/sorinirimies/pi-squeeze) and [pi-context-diet](https://github.com/sorinirimies/pi-context-diet): they shrink what tools return and what stays in history; the dispatcher keeps the bulk out in the first place.
+
+## Development
+
+```bash
+just install
+just check      # type check, tests with coverage, pack check, dependency policy
+```
+
+## Layout
+
+- `extensions/dispatcher.ts`: wiring (hook, tools, command, status line)
+- `extensions/tools/delegate.ts`: `bulkRead` and `codeWrite`
+- `extensions/core/`: config layers, worker call, guard, secrets, shell parsing, savings log
+- `extensions/command/parse.ts`: `/dispatcher` parsing and completion
