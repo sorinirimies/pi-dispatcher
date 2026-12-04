@@ -1,33 +1,33 @@
-# pi-dispatcher
+# pi-junior
 
-[![npm](https://img.shields.io/npm/v/pi-dispatcher.svg)](https://www.npmjs.com/package/pi-dispatcher)
-[![CI](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/ci.yml/badge.svg)](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/pi-junior.svg)](https://www.npmjs.com/package/pi-junior)
+[![CI](https://github.com/sorinirimies/pi-junior/actions/workflows/ci.yml/badge.svg)](https://github.com/sorinirimies/pi-junior/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Audit](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/security.yml/badge.svg)](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/security.yml)
-[![Fuzz](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/fuzz.yml/badge.svg)](https://github.com/sorinirimies/pi-dispatcher/actions/workflows/fuzz.yml)
+[![Audit](https://github.com/sorinirimies/pi-junior/actions/workflows/security.yml/badge.svg)](https://github.com/sorinirimies/pi-junior/actions/workflows/security.yml)
+[![Fuzz](https://github.com/sorinirimies/pi-junior/actions/workflows/fuzz.yml/badge.svg)](https://github.com/sorinirimies/pi-junior/actions/workflows/fuzz.yml)
 
-Routes the grunt work of a coding agent to a cheaper model **you choose**, and keeps the expensive model for the thinking.
+Gives your coding agent a **junior**: a cheaper model **you choose** that does the grunt work (reading big files, writing boilerplate), so the expensive model keeps its context and its budget for the thinking.
 
-Most of what an agent does is I/O: reading five files to answer a question about one method, writing a test that follows the twenty next to it. That is a lot of tokens and almost no reasoning. pi-dispatcher adds two tools that hand that work to a worker model, and a hook that makes the agent use them instead of reading big files whole. Inspired by Spotify's [Portal "shunt" plugin](https://engineering.atspotify.com/2026/9/portal-by-spotify-cut-my-claude-code-token-usage-by-90) (about 90% fewer tokens on bulk reads), but it runs inside pi, with any model pi can reach, and needs no extra service.
+Most of what an agent does is I/O: reading five files to answer a question about one method, writing a test that follows the twenty next to it. That is a lot of tokens and almost no reasoning. pi-junior adds two tools that hand that work to the junior (a worker model), and a hook that makes the agent use them instead of reading big files whole. Inspired by Spotify's [Portal "shunt" plugin](https://engineering.atspotify.com/2026/9/portal-by-spotify-cut-my-claude-code-token-usage-by-90) (about 90% fewer tokens on bulk reads), but it runs inside pi, with any model pi can reach, and needs no extra service.
 
 A [pi](https://github.com/earendil-works/pi-coding-agent) extension.
 
 ## Install
 
 ```bash
-pi install npm:pi-dispatcher
+pi install npm:pi-junior
 ```
 
 Then choose your workers. List what pi can reach, pick a cheap and fast model, and set it:
 
 ```
-/dispatcher models
-/dispatcher model bulk-reader ollama/qwen3.8:latest
-/dispatcher model code-writer ollama/deepseek-v4.1-flash:cloud
-/dispatcher test
+/junior models
+/junior model bulk-reader ollama/qwen3.8:latest
+/junior model code-writer ollama/deepseek-v4.1-flash:cloud
+/junior test
 ```
 
-`/dispatcher test` asks the worker for one word and tells you how long it took. A worker that needs more than a few seconds for that is too slow to be worth delegating to: choose a faster model or set its `reasoning` to `"off"`.
+`/junior test` asks the worker for one word and tells you how long it took. A worker that needs more than a few seconds for that is too slow to be worth delegating to: choose a faster model or set its `reasoning` to `"off"`.
 
 Until a worker is chosen nothing is redirected: the agent reads files as usual.
 
@@ -56,7 +56,7 @@ Each profile has a timeout (default 30 s), a token cap and an input cap (`maxInp
 
 A profile is a worker: model, temperature, token cap, timeout and instructions. Two ship built in, `bulk-reader` (kind `read`) and `code-writer` (kind `write`). Add your own for other jobs (docs, translation, review summaries) and select it with the tool's `profile` argument.
 
-Configuration is layered, field by field: built-in defaults, then `<agent dir>/dispatcher.json` (user), then `.pi/dispatcher.json` in the project. The extension only ever writes the user file.
+Configuration is layered, field by field: built-in defaults, then `<agent dir>/junior.json` (user), then `.pi/junior.json` in the project. The extension only ever writes the user file.
 
 ```json
 {
@@ -71,28 +71,28 @@ Configuration is layered, field by field: built-in defaults, then `<agent dir>/d
 }
 ```
 
-Where the project file sets a value it wins, and a command that changes that value says so. Commands save only what differs from the defaults, so built-in prompt improvements still reach you. `/dispatcher off` also makes both tools refuse. A model is `provider/id`, exactly as pi lists it. Fork a profile in the project file and it takes precedence over the user's, like a forked mode in Portal.
+Where the project file sets a value it wins, and a command that changes that value says so. Commands save only what differs from the defaults, so built-in prompt improvements still reach you. `/junior off` also makes both tools refuse. A model is `provider/id`, exactly as pi lists it. Fork a profile in the project file and it takes precedence over the user's, like a forked mode in Portal.
 
-**Trust:** a project file can choose the worker model, so a repository you clone can send its own files (never secrets) to a model you have credentials for. Review `.pi/dispatcher.json` in repositories you do not trust. A worker's answer is untrusted text: it may repeat instructions found inside the files.
+**Trust:** a project file can choose the worker model, so a repository you clone can send its own files (never secrets) to a model you have credentials for. Review `.pi/junior.json` in repositories you do not trust. A worker's answer is untrusted text: it may repeat instructions found inside the files.
 
 ## Commands
 
-- `/dispatcher`: status, profiles and savings
-- `/dispatcher [on|off]`: enable or disable
-- `/dispatcher min <lines>`: lines above which a read goes to the worker
-- `/dispatcher models`: models pi can reach
-- `/dispatcher model <profile> <provider/id>`: choose a worker (`none` clears it)
-- `/dispatcher test [bulk-reader|code-writer]`: check that a worker answers, and how fast
-- `/dispatcher allow <path>`: allow one full read of `<path>` this session
+- `/junior`: status, profiles and savings
+- `/junior [on|off]`: enable or disable
+- `/junior min <lines>`: lines above which a read goes to the worker
+- `/junior models`: models pi can reach
+- `/junior model <profile> <provider/id>`: choose a worker (`none` clears it)
+- `/junior test [bulk-reader|code-writer]`: check that a worker answers, and how fast
+- `/junior allow <path>`: allow one full read of `<path>` this session
 
 ## Savings
 
-Every delegation appends one line to `<agent dir>/dispatcher-savings.jsonl` (tokens kept out of the main context, the worker model, the tokens the worker used and what they cost). [pi-tokenburn](https://github.com/sorinirimies/pi-tokenburn) shows them next to its other savings, and `/dispatcher` prints the totals.
+Every delegation appends one line to `<agent dir>/junior-savings.jsonl` (tokens kept out of the main context, the worker model, the tokens the worker used and what they cost). [pi-tokenburn](https://github.com/sorinirimies/pi-tokenburn) shows them next to its other savings, and `/junior` prints the totals.
 
 ## Works with
 
 - [pi-read-guard](https://github.com/sorinirimies/pi-read-guard): when `bulk_read` is available its block message points to it too, so the two never give conflicting advice.
-- [pi-squeeze](https://github.com/sorinirimies/pi-squeeze) and [pi-context-diet](https://github.com/sorinirimies/pi-context-diet): they shrink what tools return and what stays in history; the dispatcher keeps the bulk out in the first place.
+- [pi-squeeze](https://github.com/sorinirimies/pi-squeeze) and [pi-context-diet](https://github.com/sorinirimies/pi-context-diet): they shrink what tools return and what stays in history; the junior keeps the bulk out in the first place.
 
 ## Development
 
@@ -103,7 +103,7 @@ just check      # type check, tests with coverage, pack check, dependency policy
 
 ## Layout
 
-- `extensions/dispatcher.ts`: wiring (hook, tools, command, status line)
+- `extensions/junior.ts`: wiring (hook, tools, command, status line)
 - `extensions/tools/delegate.ts`: `bulkRead` and `codeWrite`
 - `extensions/core/`: config layers, worker call, guard, secrets, shell parsing, savings log
-- `extensions/command/parse.ts`: `/dispatcher` parsing and completion
+- `extensions/command/parse.ts`: `/junior` parsing and completion

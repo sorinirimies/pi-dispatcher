@@ -2,7 +2,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import ext from "../extensions/dispatcher.ts";
+import ext from "../extensions/junior.ts";
 
 type Handler = (event: any, ctx: any) => Promise<any> | any;
 export type Command = { description: string; handler: (args: string, ctx: any) => Promise<void>; getArgumentCompletions: (p: string) => { value: string; label: string }[] | null };
@@ -21,7 +21,7 @@ export function load(active: string[] = ["read", "bash", "bulk_read", "code_writ
 	return { hooks, commands, tools };
 }
 
-export const tmp = (): string => mkdtempSync(join(tmpdir(), "dispatcher-"));
+export const tmp = (): string => mkdtempSync(join(tmpdir(), "junior-"));
 
 export interface Reply {
 	text?: string;

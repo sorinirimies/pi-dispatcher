@@ -84,13 +84,13 @@ describe("paths and layers", () => {
 		expect(resolveAgentDir({ XDG_CONFIG_HOME: "/x" }, "/h")).toBe(join("/x", "pi", "agent"));
 		expect(resolveAgentDir({}, "/h")).toBe(join("/h", ".pi", "agent"));
 		expect(agentDir({ PI_CODING_AGENT_DIR: "/a" })).toBe("/a");
-		expect(configPath({ PI_CODING_AGENT_DIR: "/a" })).toBe(join("/a", "dispatcher.json"));
-		expect(projectConfigPath("/p")).toBe(join("/p", ".pi", "dispatcher.json"));
+		expect(configPath({ PI_CODING_AGENT_DIR: "/a" })).toBe(join("/a", "junior.json"));
+		expect(projectConfigPath("/p")).toBe(join("/p", ".pi", "junior.json"));
 	});
 
 	test("defaults < user < project, field by field", async () => {
 		const cwd = tmp();
-		const userPath = join(tmp(), "dispatcher.json");
+		const userPath = join(tmp(), "junior.json");
 		await Bun.write(userPath, JSON.stringify({ minLines: 500, profiles: { [READER]: { model: "u/model", temperature: 0.5 } } }));
 		await Bun.write(projectConfigPath(cwd), JSON.stringify({ profiles: { [READER]: { model: "proj/model" } } }));
 		const l = await readLayers(cwd, userPath);
@@ -118,7 +118,7 @@ describe("paths and layers", () => {
 
 	test("save is atomic and round-trips; a failing save throws and leaves no temp file", async () => {
 		const dir = tmp();
-		const path = join(dir, "sub", "dispatcher.json");
+		const path = join(dir, "sub", "junior.json");
 		await saveConfig({ ...DEFAULT_CONFIG, minLines: 123 }, path);
 		expect((await readLayers(tmp(), path)).user.minLines).toBe(123);
 		const blocker = join(dir, "file");

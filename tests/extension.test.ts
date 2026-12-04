@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { configPath, READER } from "../extensions/core/config.ts";
 import { projectConfigPath } from "../extensions/core/config.ts";
 import { readSavings, savingsLogPath } from "../extensions/core/savings.ts";
-import { statusText, testSummary } from "../extensions/dispatcher.ts";
+import { statusText, testSummary } from "../extensions/junior.ts";
 import { DEFAULT_CONFIG } from "../extensions/core/config.ts";
 import { fakeCtx, fakeRegistry, load, tmp } from "./helpers.ts";
 
@@ -29,7 +29,7 @@ describe("registration", () => {
 		const { hooks, commands, tools } = load();
 		expect(Object.keys(hooks).sort()).toEqual(["session_start", "tool_call"]);
 		expect(Object.keys(tools).sort()).toEqual(["bulk_read", "code_write"]);
-		expect(Object.keys(commands)).toEqual(["dispatcher"]);
+		expect(Object.keys(commands)).toEqual(["junior"]);
 	});
 	test("tool descriptions stay short (they cost tokens on every request)", () => {
 		for (const t of Object.values(load().tools)) expect(t.description.length).toBeLessThan(450);
@@ -40,12 +40,12 @@ describe("session start", () => {
 	test("tells the user to choose a worker, once, and shows no model in the status", async () => {
 		const { ctx } = await started();
 		expect(ctx.notes[0]![0]).toContain("no worker model chosen");
-		expect(ctx.status.dispatcher).toBe("dispatcher: no worker");
+		expect(ctx.status.junior).toBe("junior: no worker");
 	});
 	test("a chosen worker shows in the status; a broken file is reported", async () => {
 		const ok = await started(undefined, undefined, withWorker);
 		expect(ok.ctx.notes).toEqual([]);
-		expect(ok.ctx.status.dispatcher).toBe("dispatcher: p/m");
+		expect(ok.ctx.status.junior).toBe("junior: p/m");
 		await Bun.write(configPath(), "{ nope");
 		const ctx = fakeCtx();
 		await load().hooks.session_start!({}, ctx);
@@ -55,15 +55,15 @@ describe("session start", () => {
 		const cwd = tmp();
 		await Bun.write(projectConfigPath(cwd), JSON.stringify({ profiles: { [READER]: { model: "proj/x" } } }));
 		const { ctx } = await started(cwd, undefined, withWorker);
-		expect(ctx.status.dispatcher).toBe("dispatcher: proj/x");
+		expect(ctx.status.junior).toBe("junior: proj/x");
 	});
 	test("off hides the status and the hint", async () => {
 		const { ctx } = await started(undefined, undefined, { enabled: false });
 		expect(ctx.notes).toEqual([]);
-		expect(ctx.status.dispatcher).toBe("");
+		expect(ctx.status.junior).toBe("");
 	});
 	test("statusText", () => {
-		expect(statusText(DEFAULT_CONFIG, 1500)).toBe("dispatcher: no worker · ~1.5k saved");
+		expect(statusText(DEFAULT_CONFIG, 1500)).toBe("junior: no worker · ~1.5k saved");
 	});
 });
 
@@ -84,9 +84,9 @@ describe("tool_call hook", () => {
 		const s = await started(undefined, undefined, withWorker);
 		await Bun.write(join(s.cwd, "big.ts"), "x\n".repeat(60));
 		const call = { toolName: "read", input: { path: "big.ts" } };
-		await s.commands.dispatcher!.handler("off", s.ctx);
+		await s.commands.junior!.handler("off", s.ctx);
 		expect(await s.hooks.tool_call!(call, s.ctx)).toBeUndefined();
-		await s.commands.dispatcher!.handler("on", s.ctx);
+		await s.commands.junior!.handler("on", s.ctx);
 		expect((await s.hooks.tool_call!(call, s.ctx)).block).toBe(true);
 		expect(await s.hooks.tool_call!(call, fakeCtx(s.cwd, fakeRegistry({}, { auth: false })))).toBeUndefined();
 		expect(await s.hooks.tool_call!(call, { cwd: s.cwd })).toBeUndefined(); // no registry: crash means allow
@@ -111,8 +111,8 @@ describe("tools", () => {
 		const log = await readSavings(savingsLogPath(process.env.PI_CODING_AGENT_DIR));
 		expect(log.length).toBe(1);
 		expect(log[0]).toMatchObject({ kind: "read", session: "s1" });
-		expect(s.ctx.status.dispatcher).toMatch(/^dispatcher: p\/m · ~\d/);
-		await s.commands.dispatcher!.handler("status", s.ctx);
+		expect(s.ctx.status.junior).toMatch(/^junior: p\/m · ~\d/);
+		await s.commands.junior!.handler("status", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toMatch(/session: 1 delegations[\s\S]*all time: 1 delegations/);
 		expect(s.ctx.notes.at(-1)![0]).not.toContain("workers cost");
 	});
@@ -121,7 +121,7 @@ describe("tools", () => {
 		await Bun.write(join(s.cwd, "a.ts"), "x\n".repeat(100));
 		await s.tools.bulk_read!.execute("1", { files: ["a.ts"], question: "q" }, undefined, undefined, s.ctx);
 		await Bun.sleep(30);
-		await s.commands.dispatcher!.handler("status", s.ctx);
+		await s.commands.junior!.handler("status", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toMatch(/session: .*workers cost \$0\.01[\s\S]*all time: .*workers cost \$0\.01/);
 	});
 	test("logSavings false writes no log; a missing session id is tolerated", async () => {
@@ -141,7 +141,7 @@ describe("tools", () => {
 		const bad = await started(undefined, fakeRegistry({ stopReason: "error" }), withWorker);
 		await Bun.write(join(bad.cwd, "a.ts"), "x\n");
 		await expect(bad.tools.bulk_read!.execute("1", { files: ["a.ts"], question: "q" }, undefined, undefined, bad.ctx)).rejects.toThrow();
-		await bad.commands.dispatcher!.handler("", bad.ctx);
+		await bad.commands.junior!.handler("", bad.ctx);
 		expect(bad.ctx.notes.at(-1)![0]).toContain("1 failed");
 	});
 	test("a tool context without cwd falls back to the session's directory", async () => {
@@ -153,103 +153,103 @@ describe("tools", () => {
 	});
 });
 
-describe("/dispatcher command", () => {
+describe("/junior command", () => {
 	test("completes arguments, profiles and models", async () => {
 		const s = await started();
-		expect(s.commands.dispatcher!.getArgumentCompletions("of")!.map((c) => c.value)).toEqual(["off"]);
-		expect(s.commands.dispatcher!.getArgumentCompletions("model bulk-reader p/")!.map((c) => c.value)).toEqual(["model bulk-reader p/m", "model bulk-reader p/other"]);
+		expect(s.commands.junior!.getArgumentCompletions("of")!.map((c) => c.value)).toEqual(["off"]);
+		expect(s.commands.junior!.getArgumentCompletions("model bulk-reader p/")!.map((c) => c.value)).toEqual(["model bulk-reader p/m", "model bulk-reader p/other"]);
 	});
 	test("status lists profiles, session and all-time numbers", async () => {
 		const s = await started(undefined, undefined, withWorker);
-		await s.commands.dispatcher!.handler("", s.ctx);
+		await s.commands.junior!.handler("", s.ctx);
 		const text = s.ctx.notes.at(-1)![0];
-		expect(text).toContain("dispatcher on · min 20 lines");
+		expect(text).toContain("junior on · min 20 lines");
 		expect(text).toContain("bulk-reader (read): p/m");
 		expect(text).toContain("no delegations yet");
 		const none = await started();
-		await none.commands.dispatcher!.handler("status", none.ctx);
+		await none.commands.junior!.handler("status", none.ctx);
 		expect(none.ctx.notes.at(-1)![0]).toContain("code-writer (write): no model");
 	});
 	test("on, off and min change the setting, save it and update the status", async () => {
 		const s = await started(undefined, undefined, withWorker);
-		await s.commands.dispatcher!.handler("min 500", s.ctx);
+		await s.commands.junior!.handler("min 500", s.ctx);
 		expect(JSON.parse(readFileSync(configPath(), "utf8")).minLines).toBe(500);
-		await s.commands.dispatcher!.handler("off", s.ctx);
-		expect(s.ctx.status.dispatcher).toBe("");
+		await s.commands.junior!.handler("off", s.ctx);
+		expect(s.ctx.status.junior).toBe("");
 		expect(JSON.parse(readFileSync(configPath(), "utf8")).enabled).toBe(false);
-		await s.commands.dispatcher!.handler("on", s.ctx);
-		expect(s.ctx.status.dispatcher).toBe("dispatcher: p/m");
+		await s.commands.junior!.handler("on", s.ctx);
+		expect(s.ctx.status.junior).toBe("junior: p/m");
 	});
 	test("models lists what pi can reach, and says so when there is none", async () => {
 		const s = await started();
-		await s.commands.dispatcher!.handler("models", s.ctx);
+		await s.commands.junior!.handler("models", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toContain("p/m\np/other");
 		const empty = fakeRegistry();
 		empty.getAvailable = () => [];
 		const e = await started(undefined, empty);
-		await e.commands.dispatcher!.handler("models", e.ctx);
+		await e.commands.junior!.handler("models", e.ctx);
 		expect(e.ctx.notes.at(-1)![0]).toContain("No models");
 		const many = fakeRegistry();
 		many.getAvailable = () => Array.from({ length: 70 }, (_, i) => ({ provider: "p", id: `m${i}` }));
 		const m = await started(undefined, many);
-		await m.commands.dispatcher!.handler("models", m.ctx);
+		await m.commands.junior!.handler("models", m.ctx);
 		expect(m.ctx.notes.at(-1)![0]).toContain("and 10 more");
 	});
 	test("model chooses, clears and validates the worker", async () => {
 		const s = await started();
-		await s.commands.dispatcher!.handler("model bulk-reader p/m", s.ctx);
-		expect(s.ctx.notes.at(-1)).toEqual(["dispatcher: bulk-reader uses p/m", "info"]);
+		await s.commands.junior!.handler("model bulk-reader p/m", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual(["junior: bulk-reader uses p/m", "info"]);
 		expect(JSON.parse(readFileSync(configPath(), "utf8")).profiles[READER].model).toBe("p/m");
-		expect(s.ctx.status.dispatcher).toBe("dispatcher: p/m");
-		await s.commands.dispatcher!.handler("model bulk-reader none", s.ctx);
+		expect(s.ctx.status.junior).toBe("junior: p/m");
+		await s.commands.junior!.handler("model bulk-reader none", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toContain("has no worker");
-		expect(s.ctx.status.dispatcher).toBe("dispatcher: no worker");
-		await s.commands.dispatcher!.handler("model nope p/m", s.ctx);
+		expect(s.ctx.status.junior).toBe("junior: no worker");
+		await s.commands.junior!.handler("model nope p/m", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toContain('no profile "nope"');
 		const noAuth = await started(undefined, fakeRegistry({}, { auth: false }));
-		await noAuth.commands.dispatcher!.handler("model bulk-reader p/m", noAuth.ctx);
+		await noAuth.commands.junior!.handler("model bulk-reader p/m", noAuth.ctx);
 		expect(noAuth.ctx.notes.at(-1)).toEqual([expect.stringContaining("no credentials"), "warning"]);
 	});
 	test("test asks the worker and reports speed, cost or the failure", async () => {
 		const s = await started(undefined, fakeRegistry({ text: "ok", usd: 0.002 }), withWorker);
-		await s.commands.dispatcher!.handler("test", s.ctx);
-		expect(s.ctx.notes.at(-1)![0]).toMatch(/^dispatcher: bulk-reader \(p\/m\) answered in \d+\.\ds · 1000 in \/ 50 out · \$0\.0020$/);
-		await s.commands.dispatcher!.handler("test code-writer", s.ctx);
+		await s.commands.junior!.handler("test", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toMatch(/^junior: bulk-reader \(p\/m\) answered in \d+\.\ds · 1000 in \/ 50 out · \$0\.0020$/);
+		await s.commands.junior!.handler("test code-writer", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toContain("code-writer (p/m)");
-		await s.commands.dispatcher!.handler("test nope", s.ctx);
+		await s.commands.junior!.handler("test nope", s.ctx);
 		expect(s.ctx.notes.at(-1)).toEqual([expect.stringContaining('no profile "nope"'), "warning"]);
 		const none = await started();
-		await none.commands.dispatcher!.handler("test", none.ctx);
+		await none.commands.junior!.handler("test", none.ctx);
 		expect(none.ctx.notes.at(-1)).toEqual([expect.stringContaining("no worker model chosen"), "warning"]);
 	});
 	test("testSummary flags a slow worker", () => {
 		const ok = { ok: true as const, text: "ok", model: "p/m", inputTokens: 5, outputTokens: 1, usd: 0, truncated: false };
-		expect(testSummary("r", ok, 900)).toEqual({ text: "dispatcher: r (p/m) answered in 0.9s · 5 in / 1 out", level: "info" });
+		expect(testSummary("r", ok, 900)).toEqual({ text: "junior: r (p/m) answered in 0.9s · 5 in / 1 out", level: "info" });
 		expect(testSummary("r", ok, 20_000)).toMatchObject({ level: "warning", text: expect.stringContaining("slow for a worker") });
 	});
 	test("the project file still wins after a change, and the user is told", async () => {
 		const cwd = tmp();
 		await Bun.write(projectConfigPath(cwd), JSON.stringify({ enabled: true, minLines: 40, profiles: { [READER]: { model: "proj/x" }, mine: { kind: "read", model: "proj/y" } } }));
 		const s = await started(cwd, undefined, withWorker);
-		await s.commands.dispatcher!.handler("model bulk-reader p/other", s.ctx);
+		await s.commands.junior!.handler("model bulk-reader p/other", s.ctx);
 		expect(s.ctx.notes.at(-1)).toEqual([expect.stringMatching(/bulk-reader uses proj\/x.*overrides it/), "warning"]);
 		expect(JSON.parse(readFileSync(configPath(), "utf8")).profiles[READER].model).toBe("p/other");
-		await s.commands.dispatcher!.handler("min 900", s.ctx);
+		await s.commands.junior!.handler("min 900", s.ctx);
 		expect(s.ctx.notes.at(-1)).toEqual([expect.stringMatching(/over 40 lines.*overrides it/), "warning"]);
-		await s.commands.dispatcher!.handler("off", s.ctx);
-		expect(s.ctx.notes.at(-1)).toEqual([expect.stringMatching(/^dispatcher on.*overrides it/), "warning"]);
-		await s.commands.dispatcher!.handler("model mine p/m", s.ctx);
+		await s.commands.junior!.handler("off", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual([expect.stringMatching(/^junior on.*overrides it/), "warning"]);
+		await s.commands.junior!.handler("model mine p/m", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toContain("defined by this project");
-		await s.commands.dispatcher!.handler("status", s.ctx);
+		await s.commands.junior!.handler("status", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toContain("project file active");
 		expect(s.ctx.notes.at(-1)![0]).toContain("reasoning minimal");
 	});
 	test("allow lets one full read through; invalid input warns", async () => {
 		const s = await started(undefined, undefined, withWorker);
 		await Bun.write(join(s.cwd, "big.ts"), "x\n".repeat(60));
-		await s.commands.dispatcher!.handler("allow big.ts", s.ctx);
+		await s.commands.junior!.handler("allow big.ts", s.ctx);
 		expect(await s.hooks.tool_call!({ toolName: "read", input: { path: "big.ts" } }, s.ctx)).toBeUndefined();
-		await s.commands.dispatcher!.handler("bogus", s.ctx);
+		await s.commands.junior!.handler("bogus", s.ctx);
 		expect(s.ctx.notes.at(-1)![1]).toBe("warning");
 	});
 	test("a save that fails is reported and the setting still applies", async () => {
@@ -257,7 +257,7 @@ describe("/dispatcher command", () => {
 		const dir = process.env.PI_CODING_AGENT_DIR!;
 		rmSync(dir, { recursive: true, force: true });
 		await Bun.write(dir, "a file where the directory should be");
-		await s.commands.dispatcher!.handler("min 99", s.ctx);
+		await s.commands.junior!.handler("min 99", s.ctx);
 		expect(s.ctx.notes.some(([m]) => m.includes("could not save the setting"))).toBe(true);
 		rmSync(dir, { force: true });
 	});

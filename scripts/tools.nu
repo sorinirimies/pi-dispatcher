@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — Development tools: check or install
+# Junior — Development tools: check or install
 # ──────────────────────────────────────────────────────────────────────────────
 # Usage:
 #   nu scripts/tools.nu check <tool>     fail with an install hint if missing

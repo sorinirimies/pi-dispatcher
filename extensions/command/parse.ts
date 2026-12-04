@@ -1,4 +1,4 @@
-/** `/dispatcher ...`: parsing and argument completion. Pure: the handler in dispatcher.ts acts on the result. */
+/** `/junior ...`: parsing and argument completion. Pure: the handler in junior.ts acts on the result. */
 import { isModelRef } from "../core/config.ts";
 
 export type Command =
@@ -12,7 +12,7 @@ export type Command =
 	| { kind: "allow"; path: string }
 	| { kind: "invalid"; message: string };
 
-export const USAGE = "Usage: /dispatcher [status] · on · off · min <lines> · models · model <profile> <provider/id|none> · test [profile] · allow <path>";
+export const USAGE = "Usage: /junior [status] · on · off · min <lines> · models · model <profile> <provider/id|none> · test [profile] · allow <path>";
 
 export function parseCommand(args: string | undefined): Command {
 	const [cmd, ...rest] = (args ?? "").trim().split(/\s+/).filter(Boolean);
@@ -28,20 +28,20 @@ export function parseCommand(args: string | undefined): Command {
 			return { kind: "off" };
 		case "min": {
 			const n = Number(rest[0]);
-			return Number.isInteger(n) && n >= 20 && n <= 100_000 ? { kind: "min", lines: n } : { kind: "invalid", message: "Usage: /dispatcher min <20-100000>" };
+			return Number.isInteger(n) && n >= 20 && n <= 100_000 ? { kind: "min", lines: n } : { kind: "invalid", message: "Usage: /junior min <20-100000>" };
 		}
 		case "models":
 			return { kind: "models" };
 		case "model": {
 			const [profile, model] = rest;
-			if (!profile || !model) return { kind: "invalid", message: "Usage: /dispatcher model <profile> <provider/id|none>" };
+			if (!profile || !model) return { kind: "invalid", message: "Usage: /junior model <profile> <provider/id|none>" };
 			if (model.toLowerCase() === "none") return { kind: "model", profile, model: "" };
-			return isModelRef(model) ? { kind: "model", profile, model } : { kind: "invalid", message: `"${model}" is not provider/id (for example ollama/qwen3.8:latest). Run /dispatcher models to list them.` };
+			return isModelRef(model) ? { kind: "model", profile, model } : { kind: "invalid", message: `"${model}" is not provider/id (for example ollama/qwen3.8:latest). Run /junior models to list them.` };
 		}
 		case "test":
-			return rest.length <= 1 ? { kind: "test", profile: rest[0] } : { kind: "invalid", message: "Usage: /dispatcher test [profile]" };
+			return rest.length <= 1 ? { kind: "test", profile: rest[0] } : { kind: "invalid", message: "Usage: /junior test [profile]" };
 		case "allow":
-			return rest.length > 0 ? { kind: "allow", path: rest.join(" ") } : { kind: "invalid", message: "Usage: /dispatcher allow <path>" };
+			return rest.length > 0 ? { kind: "allow", path: rest.join(" ") } : { kind: "invalid", message: "Usage: /junior allow <path>" };
 		default:
 			return { kind: "invalid", message: `Unknown option "${cmd}". ${USAGE}` };
 	}
@@ -56,8 +56,8 @@ export interface CompletionItem {
 
 const TOP_LEVEL: CompletionItem[] = [
 	{ value: "status", label: "status", description: "Show the settings and savings" },
-	{ value: "on", label: "on", description: "Turn Dispatcher on" },
-	{ value: "off", label: "off", description: "Turn Dispatcher off" },
+	{ value: "on", label: "on", description: "Turn Junior on" },
+	{ value: "off", label: "off", description: "Turn Junior off" },
 	{ value: "min ", label: "min", description: "Lines above which a read goes to the worker" },
 	{ value: "models", label: "models", description: "List the models you can choose as workers" },
 	{ value: "model ", label: "model", description: "Choose the worker model of a profile" },

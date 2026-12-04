@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — One git operation on every remote
+# Junior — One git operation on every remote
 # ──────────────────────────────────────────────────────────────────────────────
 # GitHub (origin), Gitea (gitea-starscream) and Codeberg (codeberg) are independent hosts, no mirroring.
 # Unconfigured remotes are skipped; a failing remote doesn't stop the others, but
@@ -14,10 +14,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 
 export const REMOTES = {
-    origin: "git@github.com:sorinirimies/pi-dispatcher.git"
-    gitea-starscream: "gitea@192.168.1.44:sorin/pi-dispatcher.git"
-    gitea-microlab: "ssh://git@192.168.1.204:30009/sorin/pi-dispatcher.git"
-    codeberg: "ssh://git@codeberg.org/sorinirimies/pi-dispatcher.git"
+    origin: "git@github.com:sorinirimies/pi-junior.git"
+    gitea-starscream: "gitea@192.168.1.44:sorin/pi-junior.git"
+    gitea-microlab: "ssh://git@192.168.1.204:30009/sorin/pi-junior.git"
+    codeberg: "ssh://git@codeberg.org/sorinirimies/pi-junior.git"
 }
 
 # The wanted remotes that are configured, in REMOTES order.

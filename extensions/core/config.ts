@@ -1,5 +1,5 @@
 /**
- * The settings: built-in defaults, then <agent dir>/dispatcher.json (user), then <cwd>/.pi/dispatcher.json
+ * The settings: built-in defaults, then <agent dir>/junior.json (user), then <cwd>/.pi/junior.json
  * (project). Each layer overrides the one before field by field, so a project can change one
  * worker's model and keep everything else.
  *
@@ -38,7 +38,7 @@ export interface Config {
 	/** Most characters sent to a worker in one call (files plus question). */
 	maxInputChars: number;
 	maxFiles: number;
-	/** Write one line per delegation to <agent dir>/dispatcher-savings.jsonl (pi-tokenburn reads it). */
+	/** Write one line per delegation to <agent dir>/junior-savings.jsonl (pi-tokenburn reads it). */
 	logSavings: boolean;
 	/** Regular expressions: a question or spec matching one is not delegated (reasoning stays with the main model). */
 	refuse: string[];
@@ -143,8 +143,8 @@ export function resolveAgentDir(env: Record<string, string | undefined>, home: s
 }
 
 export const agentDir = (env: Record<string, string | undefined> = process.env, home = homedir()): string => resolveAgentDir(env, home);
-export const configPath = (env: Record<string, string | undefined> = process.env, home = homedir()): string => join(resolveAgentDir(env, home), "dispatcher.json");
-export const projectConfigPath = (cwd: string): string => join(cwd, ".pi", "dispatcher.json");
+export const configPath = (env: Record<string, string | undefined> = process.env, home = homedir()): string => join(resolveAgentDir(env, home), "junior.json");
+export const projectConfigPath = (cwd: string): string => join(cwd, ".pi", "junior.json");
 
 /** One layer's raw JSON: `undefined` when the file is absent, `problem` when it exists but cannot be used. */
 async function readLayer(path: string): Promise<{ raw?: unknown; problem?: string }> {
@@ -163,7 +163,7 @@ async function readLayer(path: string): Promise<{ raw?: unknown; problem?: strin
 }
 
 export interface Layers {
-	/** The user layer alone: what `/dispatcher` edits and saves. */
+	/** The user layer alone: what `/junior` edits and saves. */
 	user: Config;
 	/** Defaults, user and project laid over each other: what the extension uses. */
 	effective: Config;

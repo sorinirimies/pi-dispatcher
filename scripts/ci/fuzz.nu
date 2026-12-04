@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — Run the randomised robustness tests (fuzz.yml)
+# Junior — Run the randomised robustness tests (fuzz.yml)
 # ──────────────────────────────────────────────────────────────────────────────
 # Usage: nu scripts/ci/fuzz.nu [--iterations N] [--seed S] [--event schedule|push|…]
 # A failure prints the seed that reproduces it.

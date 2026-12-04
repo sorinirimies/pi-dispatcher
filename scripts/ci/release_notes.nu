@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — Release notes for a tag
+# Junior — Release notes for a tag
 # ──────────────────────────────────────────────────────────────────────────────
 # This release's section of the changelog (git-cliff --latest; the release workflow
 # runs at the tag, so --unreleased would be empty), or a one-liner when git-cliff

@@ -13,13 +13,13 @@ export const blockReason = (shown: string, size: string, minLines: number): stri
 	`"${shown}" has ${size} (over minLines=${minLines}). Reading it whole puts all of it in your context. ` +
 	`To understand or summarise it: call bulk_read({files: ["${shown}"], question: "..."}): a cheaper worker model reads it and only its answer comes back. ` +
 	`To edit it: read just the section you need with read offset/limit, at most ${minLines} lines (or find it with rg / codegraph_search). ` +
-	`Do not delegate debugging or design questions. To read the whole file anyway, ask the user to run /dispatcher allow ${shown}.`;
+	`Do not delegate debugging or design questions. To read the whole file anyway, ask the user to run /junior allow ${shown}.`;
 
 /** For a file bulk_read would refuse as well: the only cheap way in is a search and a slice. */
 export const tooLargeReason = (shown: string, size: string, minLines: number): string =>
 	`"${shown}" has ${size} (over minLines=${minLines}) and is too large for the worker model as well. Do not read it whole: ` +
 	`find the part you need with rg / codegraph_search, then read it with read offset/limit, at most ${minLines} lines. ` +
-	`To read the whole file anyway, ask the user to run /dispatcher allow ${shown}.`;
+	`To read the whole file anyway, ask the user to run /junior allow ${shown}.`;
 
 /** A reason to block reading `raw` whole, or undefined to let it through. Never throws: a bug here must not stop real work. */
 export async function checkFile(raw: string, cwd: string, config: Config, allowed: Set<string>, home?: string): Promise<{ reason: string; lines: number } | undefined> {

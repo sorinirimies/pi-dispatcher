@@ -1,5 +1,5 @@
 /**
- * <agent dir>/dispatcher-savings.jsonl: one JSON line per delegation, `{"ts","tokens","kind","model",...}`.
+ * <agent dir>/junior-savings.jsonl: one JSON line per delegation, `{"ts","tokens","kind","model",...}`.
  * pi-tokenburn reads `ts` and `tokens` (tokens that never entered the main model's context).
  */
 import { appendFile, mkdir, readFile } from "node:fs/promises";
@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { agentDir } from "./config.ts";
 import { compactNum } from "./text.ts";
 
-export const savingsLogPath = (dir: string = agentDir()): string => join(dir, "dispatcher-savings.jsonl");
+export const savingsLogPath = (dir: string = agentDir()): string => join(dir, "junior-savings.jsonl");
 
 export interface Saving {
 	ts: string;

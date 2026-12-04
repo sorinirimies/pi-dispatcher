@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "pi-dispatcher",
+      "name": "pi-intern",
       "dependencies": {
         "typebox": "^1.4.7",
       },

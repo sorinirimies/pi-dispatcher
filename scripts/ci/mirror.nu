@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — Keep Gitea's main and tags in step with GitHub (mirror.yml)
+# Junior — Keep Gitea's main and tags in step with GitHub (mirror.yml)
 # ──────────────────────────────────────────────────────────────────────────────
 # GitHub is the source of truth: Dependabot, auto-merge and the nightly commit there,
 # and GitHub's runners cannot reach this LAN host, so Gitea pulls.

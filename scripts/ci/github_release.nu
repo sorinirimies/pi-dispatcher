@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — Create or update the GitHub release for a tag
+# Junior — Create or update the GitHub release for a tag
 # ──────────────────────────────────────────────────────────────────────────────
 # Idempotent: an existing release only gets its notes refreshed.
 # Usage (.github/workflows/release.yml, env GH_TOKEN):

@@ -131,7 +131,7 @@ describe("files", () => {
 
 describe("savings log", () => {
 	test("append, read back, skip torn lines, never throw", async () => {
-		const path = join(tmp(), "log", "dispatcher-savings.jsonl");
+		const path = join(tmp(), "log", "junior-savings.jsonl");
 		const s = { ts: "2026-01-01T00:00:00.000Z", tokens: 1200, kind: "read" as const, model: "p/m", files: 2, workerIn: 10, workerOut: 5 };
 		await appendSaving(s, path);
 		await appendSaving({ ...s, tokens: 300 }, path);
@@ -141,7 +141,7 @@ describe("savings log", () => {
 		const blocker = join(tmp(), "f");
 		await Bun.write(blocker, "x");
 		await appendSaving(s, join(blocker, "x", "y.jsonl")); // must not throw
-		expect(savingsLogPath("/a")).toBe(join("/a", "dispatcher-savings.jsonl"));
+		expect(savingsLogPath("/a")).toBe(join("/a", "junior-savings.jsonl"));
 	});
 	test("summary", () => {
 		expect(summarize(emptyStats())).toBe("no delegations yet");

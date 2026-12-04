@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — Nightly dependency update helpers (used by deps-update.yml)
+# Junior — Nightly dependency update helpers (used by deps-update.yml)
 # ──────────────────────────────────────────────────────────────────────────────
 #   nu scripts/ci/deps_update.nu snapshot before|after   installed versions → $RUNNER_TEMP
 #   nu scripts/ci/deps_update.nu update                  bun update + bun install

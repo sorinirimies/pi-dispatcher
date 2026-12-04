@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — Commit some paths as the bot and push to main
+# Junior — Commit some paths as the bot and push to main
 # ──────────────────────────────────────────────────────────────────────────────
 # Usage: nu scripts/ci/commit_push.nu <message> <path>… [--body <text>] [--bot <name>] [--email <mail>]
 # Rebases onto main first, so a commit that landed meanwhile does not fail the push.

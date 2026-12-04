@@ -85,7 +85,7 @@ describe("bulkRead", () => {
 		const { e, cwd } = env();
 		e.config = DEFAULT_CONFIG;
 		await Bun.write(join(cwd, "a.ts"), "x\n");
-		await expect(bulkRead(e, { files: ["a.ts"], question: "q" })).rejects.toThrow("/dispatcher model");
+		await expect(bulkRead(e, { files: ["a.ts"], question: "q" })).rejects.toThrow("/junior model");
 	});
 
 	test("a file far over the input limit is refused without being read", async () => {
@@ -135,8 +135,8 @@ describe("codeWrite", () => {
 		await Bun.write(join(cwd, "dir", "f"), "x");
 		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "dir" })).rejects.toThrow("not a regular file");
 		e.config = { ...e.config, enabled: false };
-		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "o.ts" })).rejects.toThrow("dispatcher: off");
-		await expect(bulkRead(e, { files: ["r.ts"], question: "q" })).rejects.toThrow("dispatcher: off");
+		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "o.ts" })).rejects.toThrow("junior: off");
+		await expect(bulkRead(e, { files: ["r.ts"], question: "q" })).rejects.toThrow("junior: off");
 	});
 
 	test("references are sent as they are, without line numbers", async () => {

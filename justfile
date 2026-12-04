@@ -1,4 +1,4 @@
-# Dispatcher — task runner
+# Junior — task runner
 # Recipes run in Nushell; anything longer than a line lives in scripts/*.nu (tested).
 # Install: brew install just nushell git-cliff · bun: https://bun.sh — or `just install-tools`
 # Usage:   just <task>

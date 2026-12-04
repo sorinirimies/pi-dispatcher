@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — Create the Gitea release for a tag
+# Junior — Create the Gitea release for a tag
 # ──────────────────────────────────────────────────────────────────────────────
 # Idempotent: when the release exists nothing happens.
 # Usage (.gitea/workflows/release.yml):

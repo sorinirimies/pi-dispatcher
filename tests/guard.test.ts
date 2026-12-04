@@ -23,7 +23,7 @@ describe("checkFile", () => {
 		expect(hit!.lines).toBe(50);
 		expect(hit!.reason).toContain('bulk_read({files: ["big.ts"]');
 		expect(hit!.reason).toContain("offset/limit");
-		expect(hit!.reason).toContain("/dispatcher allow big.ts");
+		expect(hit!.reason).toContain("/junior allow big.ts");
 		expect((await checkFile("huge.ts", cwd, cfg, new Set()))!.reason).toContain("over ");
 	});
 	test("a file too large for the worker is sent to rg and slices, not to bulk_read", async () => {
@@ -31,7 +31,7 @@ describe("checkFile", () => {
 		const hit = await checkFile("huge.ts", cwd, { ...cfg, maxInputChars: 1000 }, new Set());
 		expect(hit!.reason).toContain("too large for the worker");
 		expect(hit!.reason).not.toContain("bulk_read(");
-		expect(hit!.reason).toContain("/dispatcher allow huge.ts");
+		expect(hit!.reason).toContain("/junior allow huge.ts");
 	});
 	test("small, missing, secret, binary and allowed files pass", async () => {
 		const cwd = await project();

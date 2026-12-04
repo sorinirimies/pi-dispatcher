@@ -1,7 +1,7 @@
 {
-  "name": "pi-dispatcher",
+  "name": "pi-junior",
   "version": "0.1.0",
-  "description": "Routes bulk file reading and pattern-based code generation to a cheaper worker model of your choice, keeping the main model's context small.",
+  "description": "A junior for your coding agent: a cheaper model of your choice reads big files and writes boilerplate, keeping the main model's context small.",
   "keywords": [
     "pi-package",
     "pi-extension",
@@ -14,9 +14,9 @@
   "author": "Sorin Albu-Irimies",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sorinirimies/pi-dispatcher.git"
+    "url": "git+https://github.com/sorinirimies/pi-junior.git"
   },
-  "homepage": "https://github.com/sorinirimies/pi-dispatcher#readme",
+  "homepage": "https://github.com/sorinirimies/pi-junior#readme",
   "files": [
     "extensions",
     "README.md",
@@ -24,7 +24,7 @@
   ],
   "pi": {
     "extensions": [
-      "./extensions/dispatcher.ts"
+      "./extensions/junior.ts"
     ]
   },
   "scripts": {

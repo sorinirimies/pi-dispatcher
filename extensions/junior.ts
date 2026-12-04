@@ -1,10 +1,10 @@
 /**
- * pi-dispatcher: Routes bulk file reading and pattern-based code generation to a cheaper worker model of your choice.
+ * pi-junior: Routes bulk file reading and pattern-based code generation to a cheaper worker model of your choice.
  *
  * Pure logic lives in core/, command/ and tools/ (tested directly). This file only wires it to pi:
- * the two tools (bulk_read, code_write), the hook that redirects big reads to them, the /dispatcher command and
- * the status line. Settings persist in <agent dir>/dispatcher.json and can be overridden per project in
- * .pi/dispatcher.json. Enforcement lives in a tool_call hook, so it adds no prompt tokens.
+ * the two tools (bulk_read, code_write), the hook that redirects big reads to them, the /junior command and
+ * the status line. Settings persist in <agent dir>/junior.json and can be overridden per project in
+ * .pi/junior.json. Enforcement lives in a tool_call hook, so it adds no prompt tokens.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -23,23 +23,23 @@ const clone = (c: Config): Config => sanitizeConfig(JSON.parse(JSON.stringify(c)
 
 export const statusText = (c: Config, saved: number): string => {
 	const m = c.profiles[READER]?.model;
-	return `dispatcher: ${m ? m : "no worker"}${saved > 0 ? ` · ~${compactNum(saved)} saved` : ""}`;
+	return `junior: ${m ? m : "no worker"}${saved > 0 ? ` · ~${compactNum(saved)} saved` : ""}`;
 };
 
-/** The result of `/dispatcher test`: reachable or not, how fast, and a nudge when it is too slow to be worth delegating to. */
+/** The result of `/junior test`: reachable or not, how fast, and a nudge when it is too slow to be worth delegating to. */
 export function testSummary(name: string, r: WorkerResult, ms: number): { text: string; level: "info" | "warning" } {
-	if (!r.ok) return { text: `dispatcher: ${name}: ${r.error}`, level: "warning" };
+	if (!r.ok) return { text: `junior: ${name}: ${r.error}`, level: "warning" };
 	const slow = ms > SLOW_MS;
 	const cost = r.usd > 0 ? ` · ${formatUsd(r.usd)}` : "";
 	return {
-		text: `dispatcher: ${name} (${r.model}) answered in ${(ms / 1000).toFixed(1)}s · ${r.inputTokens} in / ${r.outputTokens} out${cost}${slow ? ". That is slow for a worker: choose a faster model, or set its reasoning to \"off\"." : ""}`,
+		text: `junior: ${name} (${r.model}) answered in ${(ms / 1000).toFixed(1)}s · ${r.inputTokens} in / ${r.outputTokens} out${cost}${slow ? ". That is slow for a worker: choose a faster model, or set its reasoning to \"off\"." : ""}`,
 		level: slow ? "warning" : "info",
 	};
 }
 const SLOW_MS = 15_000;
 
 /** Said after a setting was saved but the project file decides otherwise here. */
-const OVERRIDDEN = " (saved for your other projects; here .pi/dispatcher.json overrides it)";
+const OVERRIDDEN = " (saved for your other projects; here .pi/junior.json overrides it)";
 
 export default function (pi: ExtensionAPI) {
 	let user: Config = clone(DEFAULT_CONFIG);
@@ -50,7 +50,7 @@ export default function (pi: ExtensionAPI) {
 	const allowed = new Set<string>();
 	let modelIds: string[] = [];
 
-	const showStatus = (ctx: Ui) => ctx.ui.setStatus("dispatcher", config.enabled && config.showStatus ? statusText(config, stats.tokens) : "");
+	const showStatus = (ctx: Ui) => ctx.ui.setStatus("junior", config.enabled && config.showStatus ? statusText(config, stats.tokens) : "");
 
 	const envOf = (ctx: any, signal?: AbortSignal): Env => ({
 		cwd: ctx.cwd ?? cwd,
@@ -77,8 +77,8 @@ export default function (pi: ExtensionAPI) {
 		projectRaw = layers.projectRaw;
 		allowed.clear();
 		modelIds = ((ctx.modelRegistry?.getAvailable?.() ?? []) as { provider: string; id: string }[]).map((m) => `${m.provider}/${m.id}`);
-		for (const p of layers.problems) ctx.ui.notify(`dispatcher: ${p}; using the defaults for it`, "warning");
-		if (config.enabled && !config.profiles[READER]?.model) ctx.ui.notify("dispatcher: no worker model chosen yet. See /dispatcher models, then /dispatcher model bulk-reader <provider/id>", "info");
+		for (const p of layers.problems) ctx.ui.notify(`junior: ${p}; using the defaults for it`, "warning");
+		if (config.enabled && !config.profiles[READER]?.model) ctx.ui.notify("junior: no worker model chosen yet. See /junior models, then /junior model bulk-reader <provider/id>", "info");
 		showStatus(ctx);
 	});
 
@@ -93,7 +93,7 @@ export default function (pi: ExtensionAPI) {
 			if ("error" in resolveModel(ctx.modelRegistry, config.profiles[READER]!)) return undefined;
 			const reason = await checkToolCall(event.toolName, event.input as Record<string, unknown>, ctx.cwd ?? cwd, config, allowed);
 			if (!reason) return undefined;
-			if (ctx.hasUI) ctx.ui.notify("dispatcher: redirected a full read to bulk_read", "info");
+			if (ctx.hasUI) ctx.ui.notify("junior: redirected a full read to bulk_read", "info");
 			return { block: true as const, reason };
 		} catch {
 			return undefined;
@@ -134,8 +134,8 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
-	pi.registerCommand("dispatcher", {
-		description: "pi-dispatcher: status, on, off, min <lines>, models, model <profile> <provider/id>, test [profile], allow <path>",
+	pi.registerCommand("junior", {
+		description: "pi-junior: status, on, off, min <lines>, models, model <profile> <provider/id>, test [profile], allow <path>",
 		getArgumentCompletions: (prefix: string) => {
 			return completions(prefix, { profiles: Object.keys(config.profiles), models: modelIds });
 		},
@@ -150,7 +150,7 @@ export default function (pi: ExtensionAPI) {
 				try {
 					await saveConfig(user);
 				} catch (error) {
-					ctx.ui.notify(`dispatcher: could not save the setting (${(error as Error)?.message ?? String(error)}); it applies to this session only`, "warning");
+					ctx.ui.notify(`junior: could not save the setting (${(error as Error)?.message ?? String(error)}); it applies to this session only`, "warning");
 				}
 				showStatus(ctx);
 			};
@@ -160,7 +160,7 @@ export default function (pi: ExtensionAPI) {
 					const all = log.reduce((n, s) => n + s.tokens, 0);
 					const usd = log.reduce((n, s) => n + (s.workerUsd ?? 0), 0);
 					const profiles = Object.entries(config.profiles).map(([n, p]) => `  ${n} (${p.kind}): ${p.model || "no model"} · temp ${p.temperature} · reasoning ${p.reasoning} · ${p.timeoutMs / 1000}s`);
-					ctx.ui.notify([`dispatcher ${config.enabled ? "on" : "off"} · min ${config.minLines} lines${projectRaw === undefined ? "" : " · project file active"}`, ...profiles, `session: ${summarize(stats)}`, `all time: ${log.length} delegations · ~${compactNum(all)} tokens${usd > 0 ? ` · workers cost ${formatUsd(usd)}` : ""}`].join("\n"), "info");
+					ctx.ui.notify([`junior ${config.enabled ? "on" : "off"} · min ${config.minLines} lines${projectRaw === undefined ? "" : " · project file active"}`, ...profiles, `session: ${summarize(stats)}`, `all time: ${log.length} delegations · ~${compactNum(all)} tokens${usd > 0 ? ` · workers cost ${formatUsd(usd)}` : ""}`].join("\n"), "info");
 					return;
 				}
 				case "on":
@@ -169,7 +169,7 @@ export default function (pi: ExtensionAPI) {
 					relayer();
 					await persist();
 					const won = config.enabled === user.enabled;
-					ctx.ui.notify(`dispatcher ${config.enabled ? "on" : "off"}${won ? "" : OVERRIDDEN}`, won ? "info" : "warning");
+					ctx.ui.notify(`junior ${config.enabled ? "on" : "off"}${won ? "" : OVERRIDDEN}`, won ? "info" : "warning");
 					return;
 				}
 				case "min": {
@@ -177,7 +177,7 @@ export default function (pi: ExtensionAPI) {
 					relayer();
 					await persist();
 					const won = config.minLines === cmd.lines;
-					ctx.ui.notify(`dispatcher: reads over ${config.minLines} lines go to the worker${won ? "" : OVERRIDDEN}`, won ? "info" : "warning");
+					ctx.ui.notify(`junior: reads over ${config.minLines} lines go to the worker${won ? "" : OVERRIDDEN}`, won ? "info" : "warning");
 					return;
 				}
 				case "models": {
@@ -188,12 +188,12 @@ export default function (pi: ExtensionAPI) {
 				}
 				case "model": {
 					if (!config.profiles[cmd.profile]) {
-						ctx.ui.notify(`dispatcher: no profile "${cmd.profile}". Known: ${Object.keys(config.profiles).join(", ")}`, "warning");
+						ctx.ui.notify(`junior: no profile "${cmd.profile}". Known: ${Object.keys(config.profiles).join(", ")}`, "warning");
 						return;
 					}
 					const p = user.profiles[cmd.profile];
 					if (!p) {
-						ctx.ui.notify(`dispatcher: profile "${cmd.profile}" is defined by this project; change its model in .pi/dispatcher.json`, "warning");
+						ctx.ui.notify(`junior: profile "${cmd.profile}" is defined by this project; change its model in .pi/junior.json`, "warning");
 						return;
 					}
 					p.model = cmd.model;
@@ -203,14 +203,14 @@ export default function (pi: ExtensionAPI) {
 					const overridden = e.model !== cmd.model;
 					const unusable = !overridden && e.model ? (resolveModel(ctx.modelRegistry, e) as { error?: string }).error : undefined;
 					const what = e.model ? `${cmd.profile} uses ${e.model}` : `${cmd.profile} has no worker; delegation for it is off`;
-					ctx.ui.notify(`dispatcher: ${what}${overridden ? OVERRIDDEN : unusable ? ` (warning: ${unusable})` : ""}`, overridden || unusable ? "warning" : "info");
+					ctx.ui.notify(`junior: ${what}${overridden ? OVERRIDDEN : unusable ? ` (warning: ${unusable})` : ""}`, overridden || unusable ? "warning" : "info");
 					return;
 				}
 				case "test": {
 					const name = cmd.profile ?? READER;
 					const p = config.profiles[name];
 					if (!p) {
-						ctx.ui.notify(`dispatcher: no profile "${name}". Known: ${Object.keys(config.profiles).join(", ")}`, "warning");
+						ctx.ui.notify(`junior: no profile "${name}". Known: ${Object.keys(config.profiles).join(", ")}`, "warning");
 						return;
 					}
 					const started = Date.now();
@@ -221,7 +221,7 @@ export default function (pi: ExtensionAPI) {
 				}
 				case "allow":
 					allowed.add(resolvePath(cmd.path, ctx.cwd ?? cwd));
-					ctx.ui.notify(`dispatcher: full read of ${cmd.path} allowed this session`, "info");
+					ctx.ui.notify(`junior: full read of ${cmd.path} allowed this session`, "info");
 					return;
 				case "invalid":
 					ctx.ui.notify(cmd.message, "warning");

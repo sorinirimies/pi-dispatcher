@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — Step outputs for workflows
+# Junior — Step outputs for workflows
 # ──────────────────────────────────────────────────────────────────────────────
 # Scripts hand values to later steps as `key=value` lines appended to $GITHUB_OUTPUT
 # (GitHub and Gitea both set it). Without it the lines are printed, for local runs.

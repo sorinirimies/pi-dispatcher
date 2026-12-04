@@ -13,7 +13,7 @@ export type WorkerResult = { ok: true; text: string; model: string; inputTokens:
 
 /** The model a profile names, or why there is none. */
 export function resolveModel(registry: Registry, profile: Profile): { model: any } | { error: string } {
-	if (!profile.model) return { error: "no worker model chosen: run /dispatcher model <profile> <provider/id>" };
+	if (!profile.model) return { error: "no worker model chosen: run /junior model <profile> <provider/id>" };
 	const { provider, id } = splitModelRef(profile.model);
 	const model = registry.find(provider, id);
 	if (!model) return { error: `worker model ${profile.model} is not known to pi` };

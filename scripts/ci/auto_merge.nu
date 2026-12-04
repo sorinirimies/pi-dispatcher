@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # ──────────────────────────────────────────────────────────────────────────────
-# Dispatcher — Auto-merge a Dependabot PR after CI (auto-merge.yml)
+# Junior — Auto-merge a Dependabot PR after CI (auto-merge.yml)
 # ──────────────────────────────────────────────────────────────────────────────
 #   nu scripts/ci/auto_merge.nu find <repo> <branch> <sha>   output: number (empty = skip)
 #   nu scripts/ci/auto_merge.nu classify <repo> <number>     outputs: automerge, type

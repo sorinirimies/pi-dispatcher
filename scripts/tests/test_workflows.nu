@@ -1,5 +1,5 @@
 #!/usr/bin/env nu
-# ── Dispatcher · test_workflows.nu ────────────────────────────────────
+# ── Junior · test_workflows.nu ────────────────────────────────────
 # GitHub and Gitea run the same CI: every workflow exists on both hosts (except GitHub's
 # Dependabot helpers and Gitea's mirror, which keeps main and tags in step), the nightlies
 # keep their schedules, the justfile can start each nightly on demand, and all scripting
