@@ -33,13 +33,17 @@ export function tokenize(command: string): string[] | undefined {
 /** The files `command` would read whole, or null when it is anything else. */
 export function wholeFileReads(command: string): string[] | null {
 	if (/[|;&<>`$()\n]/.test(command)) return null;
-	const tokens = tokenize(command.trim());
+	const all = tokenize(command.trim());
+	const hash = all?.findIndex((t) => t.startsWith("#")) ?? -1;
+	const tokens = hash >= 0 ? all!.slice(0, hash) : all;
 	if (!tokens || tokens.length < 2 || !WHOLE_FILE_READERS.has(tokens[0]!)) return null;
+	// `bat -r 1:5 f` and `bat --line-range=1:5 f` read a slice, like read with offset/limit.
+	if (tokens[0] === "bat" && tokens.some((t) => t === "-r" || t.startsWith("--line-range"))) return null;
 	const files: string[] = [];
 	let flags = true;
 	for (const t of tokens.slice(1)) {
 		if (flags && t === "--") flags = false;
-		else if (flags && t.startsWith("-") && t !== "-") continue;
+		else if (flags && (t.startsWith("-") || t.startsWith("+")) && t !== "-") continue;
 		else files.push(t);
 	}
 	return files.length > 0 ? files : null;

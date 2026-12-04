@@ -22,6 +22,8 @@ describe("stripFences", () => {
 		expect(stripFences("intro\n```\nx\n```")).toBe("intro\n```\nx\n```\n");
 		expect(stripFences("a\r\nb\r\n\r\n")).toBe("a\nb\n");
 		expect(stripFences("")).toBe("\n");
+		expect(stripFences("```ts\ncode\n```\nThis file does X.")).toBe("code\n");
+		expect(stripFences("```ts\ncode\n```  \n")).toBe("code\n");
 	});
 });
 
@@ -34,6 +36,7 @@ describe("text helpers", () => {
 		expect(refusedBy("find the root cause", ["root cause"])).toBe("root cause");
 		expect(refusedBy("list the exports", ["root cause"])).toBeUndefined();
 		expect(refusedBy("x", ["("])).toBeUndefined();
+		expect(refusedBy(`${"a".repeat(5000)} debug`, ["debug"])).toBeUndefined(); // only the first 4000 characters are checked
 	});
 });
 
@@ -72,8 +75,8 @@ describe("paths", () => {
 
 describe("secrets", () => {
 	test("keys and credentials are secrets, examples are not", () => {
-		for (const p of [".env", "/p/.env.local", "a/server.pem", "id_rsa", "/home/u/.ssh/config", "/home/u/.aws/credentials", ".npmrc", "my-secrets.yml", "C:\\x\\.env", "auth.json"]) expect(isSecretPath(p), p).toBe(true);
-		for (const p of ["src/main.ts", ".env.example", "README.md", ".ENV.SAMPLE"]) expect(isSecretPath(p), p).toBe(false);
+		for (const p of [".env", "/p/.env.local", "a/server.pem", "id_rsa", "/home/u/.ssh/config", "/home/u/.aws/credentials", ".npmrc", "my-secrets.yml", "app.secret.json", "secrets.toml", "SECRET", "C:\\x\\.env", "auth.json"]) expect(isSecretPath(p), p).toBe(true);
+		for (const p of ["src/secretary.ts", "src/main.ts", "docs/secretive-notes.md", ".env.example", "README.md", ".ENV.SAMPLE"]) expect(isSecretPath(p), p).toBe(false);
 		expect(isSecretPath("conf/prod.toml", ["conf/*.toml"])).toBe(true);
 	});
 });
@@ -91,9 +94,11 @@ describe("shell", () => {
 		expect(wholeFileReads("less 'my file.ts'")).toEqual(["my file.ts"]);
 		expect(wholeFileReads("bat -- -odd")).toEqual(["-odd"]);
 		expect(wholeFileReads("more -")).toEqual(["-"]);
+		expect(wholeFileReads("cat a.ts # why")).toEqual(["a.ts"]);
+		expect(wholeFileReads("less +G a.ts")).toEqual(["a.ts"]);
 	});
 	test("targeted or compound commands pass", () => {
-		for (const c of ["cat a | rg x", "cat a > b", "cat a; ls", "cat a && ls", "cat $(echo a)", "head a.ts", "tail -n 5 a.ts", "cat", "cat -n", "ls a", "rg x a.ts", "cat 'a", "cat a\nls", ""]) expect(wholeFileReads(c), c).toBeNull();
+		for (const c of ["cat a | rg x", "cat a > b", "cat a; ls", "cat a && ls", "cat $(echo a)", "head a.ts", "tail -n 5 a.ts", "cat", "cat -n", "ls a", "rg x a.ts", "cat 'a", "cat a\nls", "bat -r 1:5 a.ts", "bat --line-range=1:5 a.ts", "cat # only a comment", ""]) expect(wholeFileReads(c), c).toBeNull();
 	});
 });
 

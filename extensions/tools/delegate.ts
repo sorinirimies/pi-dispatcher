@@ -118,6 +118,6 @@ export async function codeWrite(env: Env, p: { spec: string; reference: string[]
 	await mkdir(dirname(out), { recursive: true });
 	await writeFile(out, code, "utf8");
 	const lines = code.split("\n").length - 1;
-	env.record({ tokens: tokensOf(code.length) + tokensOf(chars), kind: "write", model: r.model, files: files.length, workerIn: r.inputTokens, workerOut: r.outputTokens });
+	env.record({ tokens: tokensOf(code.length), kind: "write", model: r.model, files: files.length, workerIn: r.inputTokens, workerOut: r.outputTokens });
 	return `dispatcher: wrote ${rel} (${lines} lines, ${Buffer.byteLength(code)} bytes) with ${r.model}. The code did not enter your context: read it with read offset/limit to review or adjust it.`;
 }

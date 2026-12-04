@@ -21,7 +21,6 @@ export const SECRET_GLOBS = [
 	".pypirc",
 	"credentials",
 	"credentials.json",
-	"*secret*",
 	"**/.ssh/**",
 	"**/.aws/**",
 	"**/.gnupg/**",
@@ -31,8 +30,11 @@ export const SECRET_GLOBS = [
 /** Example/template env files are not secrets. */
 const SAFE = [".env.example", ".env.sample", ".env.template", ".env.dist"];
 
+/** `secret` / `secrets` as a whole word of the file name: `secrets.yml`, `app.secret.json`, `my_secrets`; not `secretary.ts`. */
+const SECRET_WORD = /(^|[._-])secrets?([._-]|$)/i;
+
 export function isSecretPath(path: string, extraGlobs: string[] = []): boolean {
 	const base = path.split(/[\\/]/).pop() ?? path;
 	if (SAFE.includes(base.toLowerCase())) return false;
-	return matchesGlob(path.replace(/\\/g, "/"), [...SECRET_GLOBS, ...extraGlobs]);
+	return SECRET_WORD.test(base) || matchesGlob(path.replace(/\\/g, "/"), [...SECRET_GLOBS, ...extraGlobs]);
 }
