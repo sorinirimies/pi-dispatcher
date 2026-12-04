@@ -2,7 +2,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Junior — One git operation on every remote
 # ──────────────────────────────────────────────────────────────────────────────
-# GitHub (origin) and both Gitea hosts (gitea-starscream, gitea-microlab) are independent hosts, no mirroring.
+# GitHub (origin), Gitea (gitea-starscream) and Codeberg (codeberg) are independent hosts, no mirroring.
 # Unconfigured remotes are skipped; a failing remote doesn't stop the others, but
 # the run fails at the end.
 #
@@ -17,6 +17,7 @@ export const REMOTES = {
     origin: "git@github.com:sorinirimies/pi-junior.git"
     gitea-starscream: "gitea@192.168.1.44:sorin/pi-junior.git"
     gitea-microlab: "ssh://git@192.168.1.204:30009/sorin/pi-junior.git"
+    codeberg: "ssh://git@codeberg.org/sorinirimies/pi-junior.git"
 }
 
 # The wanted remotes that are configured, in REMOTES order.
