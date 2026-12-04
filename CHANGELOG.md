@@ -3,6 +3,18 @@
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by
 [git-cliff](https://git-cliff.org). Do not edit by hand.
 
+## [0.1.1](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.1) — 2026-12-04
+
+
+### 🐛 Fixes
+
+- **ci:** Override vulnerable transitive deps for the security audit ([`f22b51e`](https://github.com/sorinirimies/pi-junior/commit/f22b51e030095b8593d22165395441c7c92d9bfe))
+
+### 🔧 Build & CI
+
+- **deps:** Bump hustcer/setup-nu from 3.29 to 3.30 (#1) ([`803b2b9`](https://github.com/sorinirimies/pi-junior/commit/803b2b9238b352703f4ffcc8a98cc40c17878d93))
+- Failure issue for the nightly, runtime-only release rule; drop Codeberg ([`84513a4`](https://github.com/sorinirimies/pi-junior/commit/84513a44896f38342b9072cf63df4bf43897f0d3))
+- Codeberg remote and Forgejo workflows again ([`6296c84`](https://github.com/sorinirimies/pi-junior/commit/6296c8415e32e800c9a1c64fabe3f136f18bdca2))
 ## [0.1.0](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.0) — 2026-12-04
 
 

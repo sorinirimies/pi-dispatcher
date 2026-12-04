@@ -1,6 +1,6 @@
 {
   "name": "pi-junior",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A junior for your coding agent: a cheaper model of your choice reads big files and writes boilerplate, keeping the main model's context small.",
   "keywords": [
     "pi-package",
