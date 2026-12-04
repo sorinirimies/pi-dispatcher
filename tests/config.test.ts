@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { agentDir, configPath, DEFAULT_CONFIG, isModelRef, projectConfigPath, READER, readLayers, resolveAgentDir, sanitizeConfig, saveConfig, splitModelRef, WRITER } from "../extensions/core/config.ts";
+import { agentDir, compactConfig, configPath, DEFAULT_CONFIG, isModelRef, projectConfigPath, READER, readLayers, resolveAgentDir, sanitizeConfig, saveConfig, splitModelRef, WRITER } from "../extensions/core/config.ts";
 import { tmp } from "./helpers.ts";
 
 describe("sanitizeConfig", () => {
@@ -42,6 +42,22 @@ describe("sanitizeConfig", () => {
 		expect(sanitizeConfig({ profiles: { r2: { kind: "read" } } }).profiles.r2!.instructions).toContain("code analyst");
 		expect(sanitizeConfig({ profiles: "x" }).profiles).toEqual(DEFAULT_CONFIG.profiles);
 		expect(sanitizeConfig({ profiles: { [READER]: { kind: "write" } } }).profiles[READER]!.kind).toBe("write");
+	});
+});
+
+describe("compactConfig", () => {
+	test("saves only what differs from the defaults", () => {
+		expect(compactConfig(DEFAULT_CONFIG)).toEqual({});
+		const c = sanitizeConfig({ minLines: 500, deny: ["x"], profiles: { [READER]: { model: "p/m" }, docs: { kind: "write", model: "p/m" } } });
+		const out = compactConfig(c) as any;
+		expect(out).toEqual({ minLines: 500, deny: ["x"], profiles: { [READER]: { model: "p/m" }, docs: c.profiles.docs } });
+		expect(JSON.stringify(out)).not.toContain("code analyst"); // the built-in prompt is not frozen into the file
+	});
+	test("a saved file reads back to the same settings", async () => {
+		const c = sanitizeConfig({ enabled: false, profiles: { [WRITER]: { timeoutMs: 5000, instructions: "Mine." } } });
+		const path = join(tmp(), "d.json");
+		await saveConfig(c, path);
+		expect((await readLayers(tmp(), path)).user).toEqual(c);
 	});
 });
 

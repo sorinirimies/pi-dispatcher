@@ -34,7 +34,7 @@ Until a worker is chosen nothing is redirected: the agent reads files as usual.
 |---|---|
 | `bulk_read` tool | A worker reads the files and answers one question. Only the answer (bullets, no prose) comes back; the files never enter the main context. |
 | `code_write` tool | A worker writes a file that follows the patterns in the reference files. The code goes straight to disk and the agent gets one line back. A reference is required: without one the worker would write code that fits nothing. |
-| Hook | `read` of a text file longer than `minLines` (default 350) without `offset`/`limit`, and plain `cat`/`less`/`more`/`bat` of one, is blocked with a message that tells the agent exactly how to call `bulk_read`. Targeted reads and piped commands (`cat f \| rg x`) pass. The enforcement lives in the hook, so it adds no prompt tokens. |
+| Hook | `read` of a text file longer than `minLines` (default 350) without `offset`/`limit`, and plain `cat`/`less`/`more`/`bat` of one, is blocked with a message that tells the agent exactly how to call `bulk_read`. Targeted reads pass: `offset`/`limit` of at most `minLines` lines, `bat -r`, and piped commands (`cat f \| rg x`). A `limit` over `minLines` counts as a whole read. The enforcement lives in the hook, so it adds no prompt tokens. |
 
 Layered like Spotify's design, so it degrades gracefully: the hook blocks the expensive read, the block message carries the usage, and the tool does the work.
 
@@ -68,7 +68,9 @@ Configuration is layered, field by field: built-in defaults, then `<agent dir>/d
 }
 ```
 
-A model is `provider/id`, exactly as pi lists it. Fork a profile in the project file and it takes precedence over the user's, like a forked mode in Portal.
+Commands save only what differs from the defaults, so built-in prompt improvements still reach you. `/dispatcher off` also makes both tools refuse. A model is `provider/id`, exactly as pi lists it. Fork a profile in the project file and it takes precedence over the user's, like a forked mode in Portal.
+
+**Trust:** a project file can choose the worker model, so a repository you clone can send its own files (never secrets) to a model you have credentials for. Review `.pi/dispatcher.json` in repositories you do not trust. A worker's answer is untrusted text: it may repeat instructions found inside the files.
 
 ## Commands
 

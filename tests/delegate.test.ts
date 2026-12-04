@@ -31,6 +31,13 @@ describe("bulkRead", () => {
 		expect(recorded[0].tokens).toBeGreaterThan(1000);
 	});
 
+	test("the same file listed twice is sent once", async () => {
+		const { e, cwd, registry } = env();
+		await Bun.write(join(cwd, "a.ts"), "x\n");
+		await bulkRead(e, { files: ["a.ts", "./a.ts", join(cwd, "a.ts")], question: "q" });
+		expect((registry.calls[0]!.context.messages[0].content as string).split("<file ").length - 1).toBe(1);
+	});
+
 	test("one file reads singular; a cut answer is flagged", async () => {
 		const { e, cwd } = env({ text: "- x", stopReason: "length" });
 		await Bun.write(join(cwd, "a.ts"), "x\n");
@@ -119,6 +126,16 @@ describe("codeWrite", () => {
 		expect(registry.calls.length).toBe(0);
 		await codeWrite(e, { spec: "s", reference: ["ref.ts"], outPath: "exists.ts", overwrite: true });
 		expect(readFileSync(join(cwd, "exists.ts"), "utf8")).toBe("- found\n");
+	});
+
+	test("a directory as target and the off switch", async () => {
+		const { e, cwd } = env();
+		await Bun.write(join(cwd, "r.ts"), "x");
+		await Bun.write(join(cwd, "dir", "f"), "x");
+		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "dir" })).rejects.toThrow("not a regular file");
+		e.config = { ...e.config, enabled: false };
+		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "o.ts" })).rejects.toThrow("dispatcher is off");
+		await expect(bulkRead(e, { files: ["r.ts"], question: "q" })).rejects.toThrow("dispatcher is off");
 	});
 
 	test("a symlink cannot lead the write outside the project", async () => {

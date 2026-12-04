@@ -103,6 +103,12 @@ Not implemented: Portal's hosted server-side "modes" registry (profiles are loca
 - Fixed: a worker answer with prose after the closing fence kept the prose in the written file. Only the fenced block is kept now.
 - Fixed: `code_write` savings counted the reference files as saved. It now counts only the code the main model did not have to write.
 - Changed: the `refuse` regexes only see the first 4000 characters of the question, which bounds the cost of a bad user pattern.
+### 5.2 Third quality pass
+- Fixed: `cat /dev/zero` (or any FIFO or special file) could make the guard count lines forever. Only regular files are opened now.
+- Fixed: `read` with `limit=100000` bypassed the guard. A `limit` over `minLines` now counts as a whole read, and the message says the maximum.
+- Fixed: saving a setting wrote the whole default worker prompts into the user file, freezing them. Only differences from the defaults are saved (`compactConfig`).
+- Fixed: the same file listed twice was sent twice. A directory as `outPath` gave a raw error. With `/dispatcher off` the tools still ran. Both tools now refuse when off.
+- Documented: a cloned repository's `.pi/dispatcher.json` can pick the worker model (trust note in README), and worker answers are untrusted text (prompt injection through file content).
 - Still open: the 200 vs 350 threshold mismatch, the TOCTOU window between the path check and the write, and unmeasured worker quality.
 
 ## 6. Not done

@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import type { Config } from "./config.ts";
 import { isSecretPath } from "./deny.ts";
-import { countLinesCapped, isBinary } from "./files.ts";
+import { countLinesCapped, fileSize, isBinary } from "./files.ts";
 import { matchesGlob, resolvePath } from "./paths.ts";
 import { wholeFileReads } from "./shell.ts";
 
@@ -12,7 +12,7 @@ const HEADROOM = 10_000;
 export const blockReason = (shown: string, size: string, minLines: number): string =>
 	`"${shown}" has ${size} (over minLines=${minLines}). Reading it whole puts all of it in your context. ` +
 	`To understand or summarise it: call bulk_read({files: ["${shown}"], question: "..."}): a cheaper worker model reads it and only its answer comes back. ` +
-	`To edit it: read just the section you need with read offset/limit (or find it with rg / codegraph_search). ` +
+	`To edit it: read just the section you need with read offset/limit, at most ${minLines} lines (or find it with rg / codegraph_search). ` +
 	`Do not delegate debugging or design questions. To read the whole file anyway, ask the user to run /dispatcher allow ${shown}.`;
 
 /** A reason to block reading `raw` whole, or undefined to let it through. Never throws: a bug here must not stop real work. */
@@ -20,6 +20,8 @@ export async function checkFile(raw: string, cwd: string, config: Config, allowe
 	try {
 		const abs = resolvePath(raw, cwd, home);
 		if (allowed.has(abs) || !existsSync(abs)) return undefined;
+		// Only regular files: /dev/zero, a FIFO or a directory must never be opened for counting (it could run forever).
+		if ((await fileSize(abs)) === undefined) return undefined;
 		// A secret never goes to a worker, so there is nothing to redirect to: leave it to the normal read.
 		if (isSecretPath(abs, config.deny) || matchesGlob(raw, config.deny)) return undefined;
 		if (await isBinary(abs)) return undefined;
@@ -36,7 +38,10 @@ export async function checkToolCall(toolName: string, input: Record<string, unkn
 	if (toolName === "read") {
 		const raw = input?.path;
 		if (typeof raw !== "string" || raw === "") return undefined;
-		if (typeof input?.limit === "number" || typeof input?.offset === "number") return undefined;
+		// A slice is a targeted read, unless its limit is itself over the threshold: limit=100000 is a whole read.
+		const limit = input?.limit;
+		const slice = typeof limit === "number" ? limit <= config.minLines : typeof input?.offset === "number";
+		if (slice) return undefined;
 		return (await checkFile(raw, cwd, config, allowed, home))?.reason;
 	}
 	if (toolName === "bash") {

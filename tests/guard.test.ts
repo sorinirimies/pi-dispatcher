@@ -35,6 +35,14 @@ describe("checkFile", () => {
 		expect(await checkFile("big.ts", cwd, { ...cfg, deny: ["big.ts"] }, new Set())).toBeUndefined();
 		expect(await checkFile("big.ts", cwd, cfg, new Set([join(cwd, "big.ts")]))).toBeUndefined();
 	});
+	test("directories and special files are never opened", async () => {
+		const cwd = await project();
+		expect(await checkFile(".", cwd, cfg, new Set())).toBeUndefined();
+		if (process.platform !== "win32") {
+			expect(await checkFile("/dev/zero", cwd, cfg, new Set())).toBeUndefined();
+			expect(await checkToolCall("bash", { command: "cat /dev/zero" }, cwd, cfg, new Set())).toBeUndefined();
+		}
+	});
 	test("an error while checking allows the read", async () => {
 		const cwd = await project();
 		expect(await checkFile("big.ts", cwd, null as any, new Set())).toBeUndefined();
@@ -45,7 +53,11 @@ describe("checkToolCall", () => {
 	test("read: whole big file blocked, targeted reads pass", async () => {
 		const cwd = await project();
 		expect(await checkToolCall("read", { path: "big.ts" }, cwd, cfg, new Set())).toContain("bulk_read");
-		expect(await checkToolCall("read", { path: "big.ts", limit: 50 }, cwd, cfg, new Set())).toBeUndefined();
+		expect(await checkToolCall("read", { path: "big.ts", limit: 10 }, cwd, cfg, new Set())).toBeUndefined();
+		expect(await checkToolCall("read", { path: "big.ts", limit: 20 }, cwd, cfg, new Set())).toBeUndefined();
+		// a limit over the threshold is a whole read in disguise, with or without an offset
+		expect(await checkToolCall("read", { path: "big.ts", limit: 100000 }, cwd, cfg, new Set())).toContain("bulk_read");
+		expect(await checkToolCall("read", { path: "big.ts", offset: 1, limit: 21 }, cwd, cfg, new Set())).toContain("at most 20 lines");
 		expect(await checkToolCall("read", { path: "big.ts", offset: 1 }, cwd, cfg, new Set())).toBeUndefined();
 		expect(await checkToolCall("read", { path: "" }, cwd, cfg, new Set())).toBeUndefined();
 		expect(await checkToolCall("read", {}, cwd, cfg, new Set())).toBeUndefined();

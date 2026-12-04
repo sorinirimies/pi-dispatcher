@@ -177,12 +177,35 @@ export async function readLayers(cwd: string, userPath = configPath()): Promise<
 	return { user, effective, problems: [u.problem, p.problem].filter((x): x is string => !!x) };
 }
 
+/**
+ * What differs from the defaults: the file stays small and readable, and a later improvement to a built-in
+ * default (a better worker prompt, a new refuse pattern) still reaches users who never changed it.
+ */
+export function compactConfig(config: Config, base: Config = DEFAULT_CONFIG): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	for (const key of ["enabled", "showStatus", "minLines", "maxInputChars", "maxFiles", "logSavings", "refuse", "deny"] as const) {
+		if (JSON.stringify(config[key]) !== JSON.stringify(base[key])) out[key] = config[key];
+	}
+	const profiles: Record<string, unknown> = {};
+	for (const [name, p] of Object.entries(config.profiles)) {
+		const b = base.profiles[name];
+		if (!b) {
+			profiles[name] = p;
+			continue;
+		}
+		const diff = Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== (b as unknown as Record<string, unknown>)[k]));
+		if (Object.keys(diff).length) profiles[name] = diff;
+	}
+	if (Object.keys(profiles).length) out.profiles = profiles;
+	return out;
+}
+
 /** Atomic: written to a temp file and renamed, so a crash or a second pi session never leaves half a file. */
 export async function saveConfig(config: Config, path = configPath()): Promise<void> {
 	await mkdir(join(path, ".."), { recursive: true });
 	const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
 	try {
-		await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+		await writeFile(tmp, `${JSON.stringify(compactConfig(config), null, 2)}\n`, "utf8");
 		await rename(tmp, path);
 	} catch (e) {
 		await Promise.allSettled([rm(tmp, { force: true })]); // the original error matters more

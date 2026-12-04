@@ -1,4 +1,5 @@
 /** The two delegating tools, as plain functions: `bulkRead` and `codeWrite`. The extension wires them to pi. */
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { type Config, type Profile, READER, WRITER } from "../core/config.ts";
@@ -20,6 +21,8 @@ export interface Env {
 	failed(): void;
 	home?: string;
 }
+
+const OFF = "dispatcher is off (/dispatcher on to enable it). Read the files yourself with read offset/limit or rg.";
 
 export const REFUSAL = (what: string) =>
 	`dispatcher: not delegated. ${what} is reasoning work (debugging, concurrency, security), which stays with you. Read the relevant code yourself with read offset/limit.`;
@@ -44,8 +47,11 @@ async function loadFiles(env: Env, paths: string[], what: string): Promise<{ fil
 	const problems: string[] = [];
 	const files: Loaded[] = [];
 	let chars = 0;
+	const seen = new Set<string>();
 	for (const raw of paths) {
 		const abs = resolvePath(raw, env.cwd, env.home);
+		if (seen.has(abs)) continue; // the same file twice would be paid for twice
+		seen.add(abs);
 		if (isSecretPath(abs, env.config.deny)) {
 			problems.push(`${raw}: looks like a secret, never sent to a worker`);
 			continue;
@@ -74,6 +80,7 @@ async function loadFiles(env: Env, paths: string[], what: string): Promise<{ fil
 const wrap = (files: Loaded[], tag: string): string => files.map((f) => `<${tag} path="${f.rel}">\n${f.text}\n</${tag}>`).join("\n");
 
 export async function bulkRead(env: Env, p: { files: string[]; question: string; profile?: string }): Promise<string> {
+	if (!env.config.enabled) throw new Error(`dispatcher: ${OFF}`);
 	const refused = refusedBy(p.question, env.config.refuse);
 	if (refused) return REFUSAL("this question");
 	const profile = profileOf(env, p.profile, "read", READER);
@@ -94,6 +101,7 @@ export async function bulkRead(env: Env, p: { files: string[]; question: string;
 }
 
 export async function codeWrite(env: Env, p: { spec: string; reference: string[]; outPath: string; overwrite?: boolean; profile?: string }): Promise<string> {
+	if (!env.config.enabled) throw new Error(`dispatcher: ${OFF.replace("Read the files yourself with read offset/limit or rg.", "Write the file yourself.")}`);
 	if (refusedBy(p.spec, env.config.refuse)) return REFUSAL("this spec");
 	const profile = profileOf(env, p.profile, "write", WRITER);
 	if (p.reference.length === 0) throw new Error("dispatcher: code_write needs at least one reference file that shows the conventions to match");
@@ -101,6 +109,7 @@ export async function codeWrite(env: Env, p: { spec: string; reference: string[]
 	const out = resolvePath(p.outPath, env.cwd, env.home);
 	if (!isInside(out, env.cwd) || !isInside(await realish(out), await realish(env.cwd))) throw new Error(`dispatcher: ${p.outPath} is outside the project; code_write only writes inside ${env.cwd}`);
 	if (isSecretPath(out, env.config.deny)) throw new Error(`dispatcher: ${p.outPath} looks like a secret file; write it yourself`);
+	if (existsSync(out) && (await fileSize(out)) === undefined) throw new Error(`dispatcher: ${p.outPath} is not a regular file (a directory?)`);
 	if ((await fileSize(out)) !== undefined && !p.overwrite) throw new Error(`dispatcher: ${p.outPath} exists; pass overwrite=true to replace it`);
 	const { files, chars } = await loadFiles(env, p.reference, "reference");
 	if (chars + p.spec.length > env.config.maxInputChars) throw new Error(`dispatcher: references are over maxInputChars=${env.config.maxInputChars}: use fewer or smaller references`);
