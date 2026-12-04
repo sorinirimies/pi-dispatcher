@@ -169,10 +169,6 @@ release-gitea-microlab kind: (bump kind)
     git push --follow-tags gitea-microlab (git branch --show-current)
     @print "✅ released on Gitea Microlab. Next: just push-all."
 
-release-codeberg kind: (bump kind)
-    git push --follow-tags codeberg (git branch --show-current)
-    @print "✅ released on Gitea. Next: just push-all, so GitHub gets the release commit too."
-
 # First release of the version already in package.json (no bump), pushed to every remote
 release-initial-all: _check-git-cliff check
     nu scripts/release_initial.nu
@@ -252,10 +248,6 @@ pull-all:
 sync-gitea-starscream:
     git push gitea-starscream (git branch --show-current) --force
     git push gitea-starscream --tags --force
-
-# Regenerate .forgejo/workflows (Codeberg) from .gitea/workflows
-forgejo-sync:
-    nu scripts/forgejo_sync.nu
 
 # Add the missing remotes
 setup-remotes:

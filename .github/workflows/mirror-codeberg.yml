@@ -1,0 +1,39 @@
+name: Mirror to Codeberg
+
+# Codeberg is a read-only mirror of this repository: main and the tags are pushed there after
+# every push to GitHub (fast-forward only). No CI, secrets or releases run on Codeberg.
+# Secret: CODEBERG_TOKEN, a Codeberg access token with write:repository. Without it the job
+# only prints a notice.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-codeberg
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Push main and tags
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Install nushell
+        uses: hustcer/setup-nu@eacad52a4634c4f8d17a94916f93be6856861b9c # v3
+        with:
+          version: "0.116.1"
+
+      - name: Push to Codeberg
+        run: nu scripts/ci/codeberg_mirror.nu
+        env:
+          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}

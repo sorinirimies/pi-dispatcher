@@ -2,7 +2,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Junior — One git operation on every remote
 # ──────────────────────────────────────────────────────────────────────────────
-# GitHub (origin), Gitea (gitea-starscream) and Codeberg (codeberg) are independent hosts, no mirroring.
+# GitHub (origin) is the source of truth. Gitea fast-forwards from it (mirror.yml) and Codeberg gets main and the tags from mirror-codeberg.yml; a local push-all reaches every host directly.
 # Unconfigured remotes are skipped; a failing remote doesn't stop the others, but
 # the run fails at the end.
 #
