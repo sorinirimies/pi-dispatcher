@@ -16,6 +16,7 @@
 export const REMOTES = {
     origin: "git@github.com:sorinirimies/pi-dispatcher.git"
     gitea-starscream: "gitea@192.168.1.44:sorin/pi-dispatcher.git"
+    gitea-microlab: "ssh://git@192.168.1.204:30009/sorin/pi-dispatcher.git"
     codeberg: "ssh://git@codeberg.org/sorinirimies/pi-dispatcher.git"
 }
 

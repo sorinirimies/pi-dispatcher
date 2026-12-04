@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { isSecretPath } from "../extensions/core/deny.ts";
 import { countLinesCapped, fileSize, isBinary } from "../extensions/core/files.ts";
-import { isInside, matchesGlob, resolvePath } from "../extensions/core/paths.ts";
+import { display, isInside, matchesGlob, realish, resolvePath } from "../extensions/core/paths.ts";
 import { appendSaving, emptyStats, readSavings, savingsLogPath, summarize } from "../extensions/core/savings.ts";
 import { tokenize, wholeFileReads } from "../extensions/core/shell.ts";
 import { compactNum, refusedBy, stripFences, tokensOf } from "../extensions/core/text.ts";
@@ -39,18 +39,26 @@ describe("text helpers", () => {
 
 describe("paths", () => {
 	test("resolve like pi", () => {
-		expect(resolvePath("@a/b.ts", "/p")).toBe(join("/p", "a", "b.ts"));
-		expect(resolvePath("~/x", "/p", "/h")).toBe(join("/h", "x"));
-		expect(resolvePath("~", "/p", "/h")).toBe("/h");
-		expect(resolvePath("/abs/f", "/p")).toBe("/abs/f");
-		expect(resolvePath("a\u00A0b", "/p")).toBe(join("/p", "a b"));
+		expect(resolvePath("@a/b.ts", "/p")).toBe(resolve("/p", "a", "b.ts"));
+		expect(resolvePath("~/x", "/p", "/h")).toBe(resolve("/h", "x"));
+		expect(resolvePath("~", "/p", "/h")).toBe(resolve("/h"));
+		expect(resolvePath("/abs/f", "/p")).toBe(resolve("/abs/f"));
+		expect(resolvePath("a\u00A0b", "/p")).toBe(resolve("/p", "a b"));
 		expect(resolvePath("~/y", "/p")).toBe(join(homedir(), "y"));
 	});
 	test("inside", () => {
+		expect(display("/p", resolve("/p/a/b"))).toBe("a/b");
 		expect(isInside("/p/a/b", "/p")).toBe(true);
 		expect(isInside("/p", "/p")).toBe(true);
 		expect(isInside("/q/a", "/p")).toBe(false);
 		expect(isInside("/p/../q", "/p")).toBe(false);
+	});
+	test("realish resolves symlinks and missing tails", async () => {
+		const d = tmp();
+		const real = tmp();
+		symlinkSync(real, join(d, "ln"), "dir");
+		expect(await realish(join(d, "ln", "new", "f.ts"))).toBe(join(await realish(real), "new", "f.ts"));
+		expect(await realish(join(d, "plain.ts"))).toBe(join(await realish(d), "plain.ts"));
 	});
 	test("globs", () => {
 		expect(matchesGlob("src/a.ts", ["*.ts"])).toBe(true);

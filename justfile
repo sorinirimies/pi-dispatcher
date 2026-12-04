@@ -164,6 +164,11 @@ release-all kind: (bump kind) push-all
 release-gitea-starscream kind: (bump kind)
     git push --follow-tags gitea-starscream (git branch --show-current)
 
+# Bump, tag and push to Gitea Microlab only (then just push-all)
+release-gitea-microlab kind: (bump kind)
+    git push --follow-tags gitea-microlab (git branch --show-current)
+    @print "✅ released on Gitea Microlab. Next: just push-all."
+
 release-codeberg kind: (bump kind)
     git push --follow-tags codeberg (git branch --show-current)
     @print "✅ released on Gitea. Next: just push-all, so GitHub gets the release commit too."
@@ -218,6 +223,14 @@ push-release-all: check push-all
 # Force-push the current branch to every remote (no lease: be sure!)
 push-all-force:
     nu scripts/remotes.nu push --force
+
+# Push the current branch to Gitea Microlab
+push-gitea-microlab:
+    git push gitea-microlab (git branch --show-current)
+
+# Pull the current branch from Gitea Microlab
+pull-gitea-microlab:
+    git pull gitea-microlab (git branch --show-current)
 
 # Pull the current branch from GitHub
 pull:

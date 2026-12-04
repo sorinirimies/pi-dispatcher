@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, READER, sanitizeConfig, WRITER } from "../extensions/core/config.ts";
 import { bulkRead, codeWrite, type Env } from "../extensions/tools/delegate.ts";
@@ -80,6 +80,13 @@ describe("bulkRead", () => {
 		await expect(bulkRead(e, { files: ["a.ts"], question: "q" })).rejects.toThrow("/dispatcher model");
 	});
 
+	test("a file far over the input limit is refused without being read", async () => {
+		const { e, cwd, registry } = env({}, { maxInputChars: 1000 });
+		await Bun.write(join(cwd, "huge.txt"), "x".repeat(4001));
+		await expect(bulkRead(e, { files: ["huge.txt"], question: "q" })).rejects.toThrow("too large for a worker");
+		expect(registry.calls.length).toBe(0);
+	});
+
 	test("an empty path list entry or directory is a problem, not a crash", async () => {
 		const { e, cwd } = env();
 		await Bun.write(join(cwd, "d", "f"), "x");
@@ -112,6 +119,15 @@ describe("codeWrite", () => {
 		expect(registry.calls.length).toBe(0);
 		await codeWrite(e, { spec: "s", reference: ["ref.ts"], outPath: "exists.ts", overwrite: true });
 		expect(readFileSync(join(cwd, "exists.ts"), "utf8")).toBe("- found\n");
+	});
+
+	test("a symlink cannot lead the write outside the project", async () => {
+		const { e, cwd } = env();
+		const outside = tmp();
+		await Bun.write(join(cwd, "r.ts"), "x");
+		symlinkSync(outside, join(cwd, "link"), "dir");
+		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "link/evil.ts" })).rejects.toThrow("outside the project");
+		expect(existsSync(join(outside, "evil.ts"))).toBe(false);
 	});
 
 	test("limits and refusals", async () => {

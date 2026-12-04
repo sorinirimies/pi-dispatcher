@@ -5,8 +5,8 @@ use std/assert
 use runner.nu *
 use ../remotes.nu [REMOTES, targets, git_args]
 
-def "test remotes: GitHub and Gitea Starscream" [] {
-    assert equal ($REMOTES | columns) [origin gitea-starscream codeberg]
+def "test remotes: GitHub, both Gitea hosts and Codeberg" [] {
+    assert equal ($REMOTES | columns) [origin gitea-starscream gitea-microlab codeberg]
 }
 
 def "test remotes: only configured remotes are targeted" [] {

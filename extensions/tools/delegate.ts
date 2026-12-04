@@ -1,10 +1,10 @@
 /** The two delegating tools, as plain functions: `bulkRead` and `codeWrite`. The extension wires them to pi. */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, relative } from "node:path";
+import { dirname } from "node:path";
 import { type Config, type Profile, READER, WRITER } from "../core/config.ts";
 import { isSecretPath } from "../core/deny.ts";
 import { fileSize, isBinary } from "../core/files.ts";
-import { isInside, resolvePath } from "../core/paths.ts";
+import { display, isInside, realish, resolvePath } from "../core/paths.ts";
 import { type Saving } from "../core/savings.ts";
 import { refusedBy, stripFences, tokensOf } from "../core/text.ts";
 import { type Registry, runWorker } from "../core/worker.ts";
@@ -58,9 +58,14 @@ async function loadFiles(env: Env, paths: string[], what: string): Promise<{ fil
 			problems.push(`${raw}: binary file`);
 			continue;
 		}
+		// Checked before reading: a multi-gigabyte file must not be loaded just to be refused.
+		if ((await fileSize(abs))! > env.config.maxInputChars * 4) {
+			problems.push(`${raw}: too large for a worker (over ${env.config.maxInputChars * 4} bytes)`);
+			continue;
+		}
 		const text = await readFile(abs, "utf8");
 		chars += text.length;
-		files.push({ rel: relative(env.cwd, abs) || raw, text });
+		files.push({ rel: display(env.cwd, abs) || raw, text });
 	}
 	if (problems.length) throw new Error(`dispatcher: cannot use these ${what} files:\n${problems.map((p) => `- ${p}`).join("\n")}\n${FALLBACK}`);
 	return { files, chars };
@@ -94,12 +99,12 @@ export async function codeWrite(env: Env, p: { spec: string; reference: string[]
 	if (p.reference.length === 0) throw new Error("dispatcher: code_write needs at least one reference file that shows the conventions to match");
 	if (p.reference.length > env.config.maxFiles) throw new Error(`dispatcher: ${p.reference.length} references is over maxFiles=${env.config.maxFiles}`);
 	const out = resolvePath(p.outPath, env.cwd, env.home);
-	if (!isInside(out, env.cwd)) throw new Error(`dispatcher: ${p.outPath} is outside the project; code_write only writes inside ${env.cwd}`);
+	if (!isInside(out, env.cwd) || !isInside(await realish(out), await realish(env.cwd))) throw new Error(`dispatcher: ${p.outPath} is outside the project; code_write only writes inside ${env.cwd}`);
 	if (isSecretPath(out, env.config.deny)) throw new Error(`dispatcher: ${p.outPath} looks like a secret file; write it yourself`);
 	if ((await fileSize(out)) !== undefined && !p.overwrite) throw new Error(`dispatcher: ${p.outPath} exists; pass overwrite=true to replace it`);
 	const { files, chars } = await loadFiles(env, p.reference, "reference");
 	if (chars + p.spec.length > env.config.maxInputChars) throw new Error(`dispatcher: references are over maxInputChars=${env.config.maxInputChars}: use fewer or smaller references`);
-	const rel = relative(env.cwd, out);
+	const rel = display(env.cwd, out);
 	const r = await runWorker(env.registry, profile, `<spec>\n${p.spec}\n</spec>\n${wrap(files, "reference")}\n<output_path>${rel}</output_path>`, env.signal);
 	if (!r.ok) {
 		env.failed();
