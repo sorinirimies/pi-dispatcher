@@ -109,7 +109,16 @@ Not implemented: Portal's hosted server-side "modes" registry (profiles are loca
 - Fixed: saving a setting wrote the whole default worker prompts into the user file, freezing them. Only differences from the defaults are saved (`compactConfig`).
 - Fixed: the same file listed twice was sent twice. A directory as `outPath` gave a raw error. With `/dispatcher off` the tools still ran. Both tools now refuse when off.
 - Documented: a cloned repository's `.pi/dispatcher.json` can pick the worker model (trust note in README), and worker answers are untrusted text (prompt injection through file content).
-- Still open: the 200 vs 350 threshold mismatch, the TOCTOU window between the path check and the write, and unmeasured worker quality.
+### 5.3 Fourth pass (refactoring, utility, coverage)
+- New: `/dispatcher test [profile]` asks a worker for one word and reports latency, tokens and cost; warns over 15 s.
+- New: `bulk_read` sends files with line numbers and the worker cites `path:line`, so the agent can read just that range. References for `code_write` stay unnumbered.
+- New: the worker's dollar cost (`usage.cost.total`) is logged as `workerUsd` and shown in `/dispatcher` (session and all time).
+- Fixed: after `/dispatcher model|min|on|off` the project file was ignored for the rest of the session, then won again after a restart. The project layer is now laid over the change at once, and the message says when it overrides. A profile defined only by the project is no longer reported as unknown.
+- Fixed: a read of a file too large even for the worker was redirected to `bulk_read`, which then refused it. The block message now sends the agent to rg and slices.
+- Fixed: `code_write` checks and writes in one step (`wx`), closing the race where a file appearing in between was overwritten; a failing write gives a clear message.
+- Changed: the default `refuse` list no longer matches every "debug" (it refused "which debug flags exist?"); it matches "why … fail/crash/break/hang/leak" instead.
+- Tests: 107, coverage 100% lines and functions; new fuzz properties (saved config reads back unchanged, numbering keeps every line).
+- Still open: the 200 vs 350 threshold mismatch and unmeasured worker quality.
 
 ## 6. Not done
 - No release or publish: nothing is tagged, nothing is on npm. The user said they added NPM_TOKEN to all three hosts. The next step is `just release-initial-all` in pi-dispatcher and `just release-all patch` in read-guard and tokenburn.

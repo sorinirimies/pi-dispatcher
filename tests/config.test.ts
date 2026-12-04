@@ -61,6 +61,14 @@ describe("compactConfig", () => {
 	});
 });
 
+describe("default refusals", () => {
+	test("reasoning questions match, lookups do not", () => {
+		const hit = (q: string) => DEFAULT_CONFIG.refuse.some((p) => new RegExp(p, "i").test(q));
+		for (const q of ["Find the root cause", "Is this thread-safe?", "Any race condition here?", "Why does the upload fail on retry?", "why is it crashing", "List vulnerabilities"]) expect(hit(q), q).toBe(true);
+		for (const q of ["List the exported functions", "Which debug flags exist?", "Where is the retry count set?", "Why is this named Foo? It fails nothing.", "What does breakLine do?"]) expect(hit(q), q).toBe(false);
+	});
+});
+
 describe("model refs", () => {
 	test("provider/id, the id may hold slashes and colons", () => {
 		expect(isModelRef("ollama/qwen3.8:latest")).toBe(true);
@@ -90,6 +98,8 @@ describe("paths and layers", () => {
 		expect(l.user.profiles[READER]!.model).toBe("u/model");
 		expect(l.effective.profiles[READER]).toMatchObject({ model: "proj/model", temperature: 0.5 });
 		expect(l.effective.minLines).toBe(500);
+		expect(l.projectRaw).toEqual({ profiles: { [READER]: { model: "proj/model" } } });
+		expect((await readLayers(tmp(), userPath)).projectRaw).toBeUndefined();
 	});
 
 	test("missing files are fine; broken or unreadable ones are reported", async () => {

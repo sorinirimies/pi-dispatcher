@@ -4,6 +4,9 @@ import { extname } from "node:path";
 
 const BINARY_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".tif", ".tiff", ".heic", ".avif", ".pdf", ".zip", ".gz", ".jar", ".class", ".so", ".dylib", ".exe", ".wasm"]);
 
+/** A file with more bytes than this per allowed character cannot fit a worker's input, whatever its encoding. */
+export const BYTES_PER_CHAR = 4;
+
 /** An image, an archive, any file with a NUL byte near the start: never "text" for a worker. */
 export async function isBinary(path: string): Promise<boolean> {
 	if (BINARY_EXTENSIONS.has(extname(path).toLowerCase())) return true;

@@ -19,6 +19,8 @@ export interface Saving {
 	/** What the worker itself used, for cost accounting. */
 	workerIn: number;
 	workerOut: number;
+	/** What the worker call cost in dollars, when the provider prices it (0 for local models). */
+	workerUsd?: number;
 	session?: string;
 }
 
@@ -55,7 +57,11 @@ export interface Stats {
 	calls: number;
 	tokens: number;
 	failed: number;
+	/** Dollars the workers cost. */
+	usd: number;
 }
-export const emptyStats = (): Stats => ({ calls: 0, tokens: 0, failed: 0 });
+export const emptyStats = (): Stats => ({ calls: 0, tokens: 0, failed: 0, usd: 0 });
 
-export const summarize = (s: Stats): string => (s.calls === 0 && s.failed === 0 ? "no delegations yet" : `${s.calls} delegations · ~${compactNum(s.tokens)} tokens kept out of context${s.failed ? ` · ${s.failed} failed` : ""}`);
+export const formatUsd = (usd: number): string => `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`;
+
+export const summarize = (s: Stats): string => (s.calls === 0 && s.failed === 0 ? "no delegations yet" : `${s.calls} delegations · ~${compactNum(s.tokens)} tokens kept out of context${s.usd > 0 ? ` · workers cost ${formatUsd(s.usd)}` : ""}${s.failed ? ` · ${s.failed} failed` : ""}`);

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { isSecretPath } from "../extensions/core/deny.ts";
 import { countLinesCapped, fileSize, isBinary } from "../extensions/core/files.ts";
 import { display, isInside, matchesGlob, realish, resolvePath } from "../extensions/core/paths.ts";
-import { appendSaving, emptyStats, readSavings, savingsLogPath, summarize } from "../extensions/core/savings.ts";
+import { appendSaving, emptyStats, formatUsd, readSavings, savingsLogPath, summarize } from "../extensions/core/savings.ts";
 import { tokenize, wholeFileReads } from "../extensions/core/shell.ts";
 import { compactNum, refusedBy, stripFences, tokensOf } from "../extensions/core/text.ts";
 import { tmp } from "./helpers.ts";
@@ -145,7 +145,9 @@ describe("savings log", () => {
 	});
 	test("summary", () => {
 		expect(summarize(emptyStats())).toBe("no delegations yet");
-		expect(summarize({ calls: 2, tokens: 2500, failed: 0 })).toBe("2 delegations · ~2.5k tokens kept out of context");
-		expect(summarize({ calls: 0, tokens: 0, failed: 1 })).toContain("1 failed");
+		expect(summarize({ calls: 2, tokens: 2500, failed: 0, usd: 0 })).toBe("2 delegations · ~2.5k tokens kept out of context");
+		expect(summarize({ calls: 1, tokens: 10, failed: 0, usd: 0.0031 })).toContain("workers cost $0.0031");
+		expect(formatUsd(1.234)).toBe("$1.23");
+		expect(summarize({ calls: 0, tokens: 0, failed: 1, usd: 0 })).toContain("1 failed");
 	});
 });

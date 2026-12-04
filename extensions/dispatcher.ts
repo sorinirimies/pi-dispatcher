@@ -12,9 +12,9 @@ import { completions, parseCommand } from "./command/parse.ts";
 import { type Config, DEFAULT_CONFIG, READER, readLayers, saveConfig, sanitizeConfig } from "./core/config.ts";
 import { checkToolCall } from "./core/guard.ts";
 import { resolvePath } from "./core/paths.ts";
-import { appendSaving, emptyStats, readSavings, summarize } from "./core/savings.ts";
+import { appendSaving, emptyStats, formatUsd, readSavings, summarize } from "./core/savings.ts";
 import { compactNum } from "./core/text.ts";
-import { resolveModel } from "./core/worker.ts";
+import { resolveModel, runWorker, type WorkerResult } from "./core/worker.ts";
 import { bulkRead, codeWrite, type Env } from "./tools/delegate.ts";
 
 type Ui = { ui: { setStatus(key: string, text: string): void } };
@@ -26,9 +26,25 @@ export const statusText = (c: Config, saved: number): string => {
 	return `dispatcher: ${m ? m : "no worker"}${saved > 0 ? ` · ~${compactNum(saved)} saved` : ""}`;
 };
 
+/** The result of `/dispatcher test`: reachable or not, how fast, and a nudge when it is too slow to be worth delegating to. */
+export function testSummary(name: string, r: WorkerResult, ms: number): { text: string; level: "info" | "warning" } {
+	if (!r.ok) return { text: `dispatcher: ${name}: ${r.error}`, level: "warning" };
+	const slow = ms > SLOW_MS;
+	const cost = r.usd > 0 ? ` · ${formatUsd(r.usd)}` : "";
+	return {
+		text: `dispatcher: ${name} (${r.model}) answered in ${(ms / 1000).toFixed(1)}s · ${r.inputTokens} in / ${r.outputTokens} out${cost}${slow ? ". That is slow for a worker: choose a faster model, or set its reasoning to \"off\"." : ""}`,
+		level: slow ? "warning" : "info",
+	};
+}
+const SLOW_MS = 15_000;
+
+/** Said after a setting was saved but the project file decides otherwise here. */
+const OVERRIDDEN = " (saved for your other projects; here .pi/dispatcher.json overrides it)";
+
 export default function (pi: ExtensionAPI) {
 	let user: Config = clone(DEFAULT_CONFIG);
 	let config: Config = clone(DEFAULT_CONFIG);
+	let projectRaw: unknown;
 	let cwd = process.cwd();
 	const stats = emptyStats();
 	const allowed = new Set<string>();
@@ -44,6 +60,7 @@ export default function (pi: ExtensionAPI) {
 		record: (s) => {
 			stats.calls++;
 			stats.tokens += s.tokens;
+			stats.usd += s.workerUsd ?? 0;
 			if (config.logSavings) void appendSaving({ ts: new Date().toISOString(), session: ctx.sessionManager?.getSessionId?.() ?? "", ...s });
 			showStatus(ctx);
 		},
@@ -57,6 +74,7 @@ export default function (pi: ExtensionAPI) {
 		const layers = await readLayers(cwd);
 		user = layers.user;
 		config = layers.effective;
+		projectRaw = layers.projectRaw;
 		allowed.clear();
 		modelIds = ((ctx.modelRegistry?.getAvailable?.() ?? []) as { provider: string; id: string }[]).map((m) => `${m.provider}/${m.id}`);
 		for (const p of layers.problems) ctx.ui.notify(`dispatcher: ${p}; using the defaults for it`, "warning");
@@ -86,7 +104,7 @@ export default function (pi: ExtensionAPI) {
 		name: "bulk_read",
 		label: "Bulk read",
 		description:
-			"Have a cheaper worker model read one or more files and answer one question about them; only the answer comes back, the files never enter your context. Use for understanding large files or several files. Not for debugging or design questions, and not before editing (there are no line numbers: read the exact section with read offset/limit).",
+			"Have a cheaper worker model read one or more files and answer one question about them; only the answer comes back, the files never enter your context. Use for understanding large files or several files. Not for debugging or design questions. Before editing, read the range it cites with read offset/limit.",
 		parameters: Type.Object({
 			files: Type.Array(Type.String(), { description: "Paths of the files to read", minItems: 1 }),
 			question: Type.String({ description: "One precise question about the files" }),
@@ -117,12 +135,16 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("dispatcher", {
-		description: "pi-dispatcher: status, on, off, min <lines>, models, model <profile> <provider/id>, allow <path>",
+		description: "pi-dispatcher: status, on, off, min <lines>, models, model <profile> <provider/id>, test [profile], allow <path>",
 		getArgumentCompletions: (prefix: string) => {
 			return completions(prefix, { profiles: Object.keys(config.profiles), models: modelIds });
 		},
 		handler: async (args, ctx: any) => {
 			const cmd = parseCommand(args);
+			/** Lay the project file over the changed user settings again: it still wins where it says something. */
+			const relayer = () => {
+				config = sanitizeConfig(projectRaw, user);
+			};
 			// The setting applies to this session either way; a failed save only means it is not remembered.
 			const persist = async () => {
 				try {
@@ -136,21 +158,28 @@ export default function (pi: ExtensionAPI) {
 				case "status": {
 					const log = await readSavings();
 					const all = log.reduce((n, s) => n + s.tokens, 0);
-					const profiles = Object.entries(config.profiles).map(([n, p]) => `  ${n} (${p.kind}): ${p.model || "no model"} · temp ${p.temperature} · ${p.timeoutMs / 1000}s`);
-					ctx.ui.notify([`dispatcher ${config.enabled ? "on" : "off"} · min ${config.minLines} lines`, ...profiles, `session: ${summarize(stats)}`, `all time: ${log.length} delegations · ~${compactNum(all)} tokens`].join("\n"), "info");
+					const usd = log.reduce((n, s) => n + (s.workerUsd ?? 0), 0);
+					const profiles = Object.entries(config.profiles).map(([n, p]) => `  ${n} (${p.kind}): ${p.model || "no model"} · temp ${p.temperature} · reasoning ${p.reasoning} · ${p.timeoutMs / 1000}s`);
+					ctx.ui.notify([`dispatcher ${config.enabled ? "on" : "off"} · min ${config.minLines} lines${projectRaw === undefined ? "" : " · project file active"}`, ...profiles, `session: ${summarize(stats)}`, `all time: ${log.length} delegations · ~${compactNum(all)} tokens${usd > 0 ? ` · workers cost ${formatUsd(usd)}` : ""}`].join("\n"), "info");
 					return;
 				}
 				case "on":
-				case "off":
-					user.enabled = config.enabled = cmd.kind === "on";
+				case "off": {
+					user.enabled = cmd.kind === "on";
+					relayer();
 					await persist();
-					ctx.ui.notify(`dispatcher ${cmd.kind}`, "info");
+					const won = config.enabled === user.enabled;
+					ctx.ui.notify(`dispatcher ${config.enabled ? "on" : "off"}${won ? "" : OVERRIDDEN}`, won ? "info" : "warning");
 					return;
-				case "min":
-					user.minLines = config.minLines = cmd.lines;
+				}
+				case "min": {
+					user.minLines = cmd.lines;
+					relayer();
 					await persist();
-					ctx.ui.notify(`dispatcher: reads over ${cmd.lines} lines go to the worker`, "info");
+					const won = config.minLines === cmd.lines;
+					ctx.ui.notify(`dispatcher: reads over ${config.minLines} lines go to the worker${won ? "" : OVERRIDDEN}`, won ? "info" : "warning");
 					return;
+				}
 				case "models": {
 					const ids = (ctx.modelRegistry.getAvailable() as { provider: string; id: string }[]).map((m) => `${m.provider}/${m.id}`);
 					modelIds = ids;
@@ -158,16 +187,36 @@ export default function (pi: ExtensionAPI) {
 					return;
 				}
 				case "model": {
-					const p = user.profiles[cmd.profile];
-					const e = config.profiles[cmd.profile];
-					if (!p || !e) {
+					if (!config.profiles[cmd.profile]) {
 						ctx.ui.notify(`dispatcher: no profile "${cmd.profile}". Known: ${Object.keys(config.profiles).join(", ")}`, "warning");
 						return;
 					}
-					p.model = e.model = cmd.model;
+					const p = user.profiles[cmd.profile];
+					if (!p) {
+						ctx.ui.notify(`dispatcher: profile "${cmd.profile}" is defined by this project; change its model in .pi/dispatcher.json`, "warning");
+						return;
+					}
+					p.model = cmd.model;
+					relayer();
 					await persist();
-					const check = cmd.model ? resolveModel(ctx.modelRegistry, e) : undefined;
-					ctx.ui.notify(cmd.model ? `dispatcher: ${cmd.profile} uses ${cmd.model}${check && "error" in check ? ` (warning: ${check.error})` : ""}` : `dispatcher: ${cmd.profile} has no worker; delegation for it is off`, check && "error" in check ? "warning" : "info");
+					const e = config.profiles[cmd.profile]!;
+					const overridden = e.model !== cmd.model;
+					const unusable = !overridden && e.model ? (resolveModel(ctx.modelRegistry, e) as { error?: string }).error : undefined;
+					const what = e.model ? `${cmd.profile} uses ${e.model}` : `${cmd.profile} has no worker; delegation for it is off`;
+					ctx.ui.notify(`dispatcher: ${what}${overridden ? OVERRIDDEN : unusable ? ` (warning: ${unusable})` : ""}`, overridden || unusable ? "warning" : "info");
+					return;
+				}
+				case "test": {
+					const name = cmd.profile ?? READER;
+					const p = config.profiles[name];
+					if (!p) {
+						ctx.ui.notify(`dispatcher: no profile "${name}". Known: ${Object.keys(config.profiles).join(", ")}`, "warning");
+						return;
+					}
+					const started = Date.now();
+					const r = await runWorker(ctx.modelRegistry, p, "Reply with the single word: ok");
+					const out = testSummary(name, r, Date.now() - started);
+					ctx.ui.notify(out.text, out.level);
 					return;
 				}
 				case "allow":

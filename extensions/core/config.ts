@@ -57,7 +57,7 @@ export const DEFAULT_CONFIG: Config = {
 	maxInputChars: 400_000,
 	maxFiles: 20,
 	logSavings: true,
-	refuse: ["\\b(root cause|race condition|deadlock|thread[- ]?safe\\w*|vulnerabilit\\w*|debug\\w*)\\b"],
+	refuse: ["\\b(root cause|race condition|deadlock|thread[- ]?safe\\w*|vulnerabilit\\w*)\\b", "\\bwhy\\b[^.?!]{0,80}\\b(fail|crash|break|hang|leak)\\w*"],
 	deny: [],
 	profiles: {
 		[READER]: { kind: "read", model: "", temperature: 0.2, reasoning: "minimal", maxTokens: 4000, timeoutMs: 30_000, instructions: READER_INSTRUCTIONS },
@@ -167,6 +167,8 @@ export interface Layers {
 	user: Config;
 	/** Defaults, user and project laid over each other: what the extension uses. */
 	effective: Config;
+	/** The project file's raw JSON (undefined when there is none), to lay over the user layer again after a change. */
+	projectRaw: unknown;
 	problems: string[];
 }
 
@@ -174,7 +176,7 @@ export async function readLayers(cwd: string, userPath = configPath()): Promise<
 	const [u, p] = await Promise.all([readLayer(userPath), readLayer(projectConfigPath(cwd))]);
 	const user = sanitizeConfig(u.raw);
 	const effective = sanitizeConfig(p.raw, user);
-	return { user, effective, problems: [u.problem, p.problem].filter((x): x is string => !!x) };
+	return { user, effective, projectRaw: p.raw, problems: [u.problem, p.problem].filter((x): x is string => !!x) };
 }
 
 /**

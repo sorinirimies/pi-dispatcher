@@ -29,6 +29,8 @@ export interface Reply {
 	errorMessage?: string;
 	throws?: Error;
 	delayMs?: number;
+	/** What the fake provider charges for the call. */
+	usd?: number;
 }
 
 /** A registry with one known model `p/m` (plus `p/other`), recording every request it gets. */
@@ -47,7 +49,7 @@ export function fakeRegistry(reply: Reply = { text: "- answer" }, opts: { auth?:
 			content: reply.text === undefined ? [] : [{ type: "text", text: reply.text }],
 			stopReason: reply.stopReason ?? "stop",
 			errorMessage: reply.errorMessage,
-			usage: { input: 1000, output: 50 },
+			usage: { input: 1000, output: 50, cost: { total: reply.usd ?? 0 } },
 		};
 	};
 	return {

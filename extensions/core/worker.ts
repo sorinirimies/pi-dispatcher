@@ -9,7 +9,7 @@ export interface Registry {
 	getAvailable(): { provider: string; id: string }[];
 }
 
-export type WorkerResult = { ok: true; text: string; model: string; inputTokens: number; outputTokens: number; truncated: boolean } | { ok: false; error: string };
+export type WorkerResult = { ok: true; text: string; model: string; inputTokens: number; outputTokens: number; usd: number; truncated: boolean } | { ok: false; error: string };
 
 /** The model a profile names, or why there is none. */
 export function resolveModel(registry: Registry, profile: Profile): { model: any } | { error: string } {
@@ -45,7 +45,7 @@ export async function runWorker(registry: Registry, profile: Profile, user: stri
 		}
 		const text = (reply.content as { type: string; text?: string }[]).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
 		if (!text) return { ok: false, error: `worker ${profile.model} returned nothing` };
-		return { ok: true, text, model: profile.model, inputTokens: reply.usage?.input ?? 0, outputTokens: reply.usage?.output ?? 0, truncated: reply.stopReason === "length" };
+		return { ok: true, text, model: profile.model, inputTokens: reply.usage?.input ?? 0, outputTokens: reply.usage?.output ?? 0, usd: reply.usage?.cost?.total ?? 0, truncated: reply.stopReason === "length" };
 	} catch (e) {
 		return { ok: false, error: timedOut ? `worker ${profile.model} timed out after ${profile.timeoutMs / 1000}s: split the job into smaller calls` : `worker ${profile.model} failed: ${(e as Error)?.message ?? String(e)}` };
 	} finally {

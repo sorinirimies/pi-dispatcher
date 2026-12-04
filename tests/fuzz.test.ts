@@ -8,11 +8,12 @@
 // One property per parser or pure function: assert what must ALWAYS hold, not one example.
 import { describe, expect, it } from "bun:test";
 import { parseCommand } from "../extensions/command/parse.ts";
-import { sanitizeConfig } from "../extensions/core/config.ts";
+import { compactConfig, sanitizeConfig } from "../extensions/core/config.ts";
 import { isSecretPath } from "../extensions/core/deny.ts";
 import { matchesGlob } from "../extensions/core/paths.ts";
 import { wholeFileReads } from "../extensions/core/shell.ts";
 import { refusedBy, stripFences } from "../extensions/core/text.ts";
+import { numbered } from "../extensions/tools/delegate.ts";
 
 const ITERS = Number(process.env.FUZZ_ITERS ?? 400);
 const SEED = Number(process.env.FUZZ_SEED ?? Math.floor(Math.random() * 2 ** 31));
@@ -54,7 +55,7 @@ function fuzz(name: string, fn: (r: () => number) => void, iters = ITERS) {
 describe("fuzz", () => {
 	fuzz("parseCommand never throws and always returns a known kind", (r) => {
 		const kind = parseCommand(text(r, 40)).kind;
-		expect(["status", "on", "off", "min", "models", "model", "allow", "invalid"]).toContain(kind);
+		expect(["status", "on", "off", "min", "models", "model", "test", "allow", "invalid"]).toContain(kind);
 	});
 
 	fuzz("sanitizeConfig turns any JSON into a valid config", (r) => {
@@ -70,6 +71,20 @@ describe("fuzz", () => {
 			expect(p.temperature >= 0 && p.temperature <= 2 && p.timeoutMs >= 1000 && p.instructions.length > 0).toBe(true);
 		}
 		for (const re of c.refuse) new RegExp(re, "i");
+	});
+
+	fuzz("a saved config reads back unchanged", (r) => {
+		const pick = <T>(xs: T[]): T => xs[Math.floor(r() * xs.length)]!;
+		const profile = () => ({ kind: pick(["read", "write"]), model: pick(["", "p/m", "ollama/q:latest"]), temperature: Math.round(r() * 20) / 10, reasoning: pick(["off", "minimal", "high"]), maxTokens: 256 + Math.floor(r() * 9000), instructions: pick(["", "Mine.", text(r, 20)]) });
+		const c = sanitizeConfig({ enabled: r() < 0.5, minLines: 20 + Math.floor(r() * 900), deny: r() < 0.5 ? ["*.x"] : [], refuse: r() < 0.3 ? ["abc"] : undefined, profiles: { "bulk-reader": profile(), [pick(["docs", "code-writer", "x1"])]: profile() } });
+		expect(sanitizeConfig(JSON.parse(JSON.stringify(compactConfig(c))))).toEqual(c);
+	});
+
+	fuzz("numbered keeps every line and its order", (r) => {
+		const src = text(r, 80);
+		const lines = numbered(src).split("\n");
+		expect(lines.map((l) => l.slice(l.indexOf("\t") + 1)).join("\n")).toBe(src.replace(/\n$/, ""));
+		lines.forEach((l, i) => expect(l.startsWith(`${i + 1}\t`)).toBe(true));
 	});
 
 	fuzz("stripFences never throws, always ends in exactly one newline", (r) => {

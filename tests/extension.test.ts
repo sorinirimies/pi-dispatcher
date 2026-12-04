@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { configPath, READER } from "../extensions/core/config.ts";
 import { projectConfigPath } from "../extensions/core/config.ts";
 import { readSavings, savingsLogPath } from "../extensions/core/savings.ts";
-import { statusText } from "../extensions/dispatcher.ts";
+import { statusText, testSummary } from "../extensions/dispatcher.ts";
 import { DEFAULT_CONFIG } from "../extensions/core/config.ts";
 import { fakeCtx, fakeRegistry, load, tmp } from "./helpers.ts";
 
@@ -114,6 +114,15 @@ describe("tools", () => {
 		expect(s.ctx.status.dispatcher).toMatch(/^dispatcher: p\/m · ~\d/);
 		await s.commands.dispatcher!.handler("status", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toMatch(/session: 1 delegations[\s\S]*all time: 1 delegations/);
+		expect(s.ctx.notes.at(-1)![0]).not.toContain("workers cost");
+	});
+	test("a priced worker shows its cost in the session and all-time lines", async () => {
+		const s = await started(undefined, fakeRegistry({ text: "- a", usd: 0.0125 }), withWorker);
+		await Bun.write(join(s.cwd, "a.ts"), "x\n".repeat(100));
+		await s.tools.bulk_read!.execute("1", { files: ["a.ts"], question: "q" }, undefined, undefined, s.ctx);
+		await Bun.sleep(30);
+		await s.commands.dispatcher!.handler("status", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toMatch(/session: .*workers cost \$0\.01[\s\S]*all time: .*workers cost \$0\.01/);
 	});
 	test("logSavings false writes no log; a missing session id is tolerated", async () => {
 		const s = await started(undefined, undefined, { ...withWorker, logSavings: false });
@@ -200,6 +209,40 @@ describe("/dispatcher command", () => {
 		const noAuth = await started(undefined, fakeRegistry({}, { auth: false }));
 		await noAuth.commands.dispatcher!.handler("model bulk-reader p/m", noAuth.ctx);
 		expect(noAuth.ctx.notes.at(-1)).toEqual([expect.stringContaining("no credentials"), "warning"]);
+	});
+	test("test asks the worker and reports speed, cost or the failure", async () => {
+		const s = await started(undefined, fakeRegistry({ text: "ok", usd: 0.002 }), withWorker);
+		await s.commands.dispatcher!.handler("test", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toMatch(/^dispatcher: bulk-reader \(p\/m\) answered in \d+\.\ds · 1000 in \/ 50 out · \$0\.0020$/);
+		await s.commands.dispatcher!.handler("test code-writer", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("code-writer (p/m)");
+		await s.commands.dispatcher!.handler("test nope", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual([expect.stringContaining('no profile "nope"'), "warning"]);
+		const none = await started();
+		await none.commands.dispatcher!.handler("test", none.ctx);
+		expect(none.ctx.notes.at(-1)).toEqual([expect.stringContaining("no worker model chosen"), "warning"]);
+	});
+	test("testSummary flags a slow worker", () => {
+		const ok = { ok: true as const, text: "ok", model: "p/m", inputTokens: 5, outputTokens: 1, usd: 0, truncated: false };
+		expect(testSummary("r", ok, 900)).toEqual({ text: "dispatcher: r (p/m) answered in 0.9s · 5 in / 1 out", level: "info" });
+		expect(testSummary("r", ok, 20_000)).toMatchObject({ level: "warning", text: expect.stringContaining("slow for a worker") });
+	});
+	test("the project file still wins after a change, and the user is told", async () => {
+		const cwd = tmp();
+		await Bun.write(projectConfigPath(cwd), JSON.stringify({ enabled: true, minLines: 40, profiles: { [READER]: { model: "proj/x" }, mine: { kind: "read", model: "proj/y" } } }));
+		const s = await started(cwd, undefined, withWorker);
+		await s.commands.dispatcher!.handler("model bulk-reader p/other", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual([expect.stringMatching(/bulk-reader uses proj\/x.*overrides it/), "warning"]);
+		expect(JSON.parse(readFileSync(configPath(), "utf8")).profiles[READER].model).toBe("p/other");
+		await s.commands.dispatcher!.handler("min 900", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual([expect.stringMatching(/over 40 lines.*overrides it/), "warning"]);
+		await s.commands.dispatcher!.handler("off", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual([expect.stringMatching(/^dispatcher on.*overrides it/), "warning"]);
+		await s.commands.dispatcher!.handler("model mine p/m", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("defined by this project");
+		await s.commands.dispatcher!.handler("status", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("project file active");
+		expect(s.ctx.notes.at(-1)![0]).toContain("reasoning minimal");
 	});
 	test("allow lets one full read through; invalid input warns", async () => {
 		const s = await started(undefined, undefined, withWorker);

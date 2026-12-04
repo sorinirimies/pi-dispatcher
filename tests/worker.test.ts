@@ -18,7 +18,8 @@ describe("runWorker", () => {
 	test("asks once with the profile's settings and reports usage", async () => {
 		const reg = fakeRegistry({ text: "- ok" });
 		const r = await runWorker(reg, profile(), "hello");
-		expect(r).toEqual({ ok: true, text: "- ok", model: "p/m", inputTokens: 1000, outputTokens: 50, truncated: false });
+		expect(r).toEqual({ ok: true, text: "- ok", model: "p/m", inputTokens: 1000, outputTokens: 50, usd: 0, truncated: false });
+		expect(await runWorker(fakeRegistry({ text: "x", usd: 0.004 }), profile(), "q")).toMatchObject({ usd: 0.004 });
 		expect(reg.calls[0]!.context.systemPrompt).toContain("code analyst");
 		expect(reg.calls[0]!.context.messages[0]).toMatchObject({ role: "user", content: "hello" });
 		expect(reg.calls[0]!.options).toMatchObject({ temperature: 0.2, maxTokens: 4000, reasoning: "minimal" });

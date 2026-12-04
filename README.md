@@ -24,7 +24,10 @@ Then choose your workers. List what pi can reach, pick a cheap and fast model, a
 /dispatcher models
 /dispatcher model bulk-reader ollama/qwen3.8:latest
 /dispatcher model code-writer ollama/deepseek-v4.1-flash:cloud
+/dispatcher test
 ```
+
+`/dispatcher test` asks the worker for one word and tells you how long it took. A worker that needs more than a few seconds for that is too slow to be worth delegating to: choose a faster model or set its `reasoning` to `"off"`.
 
 Until a worker is chosen nothing is redirected: the agent reads files as usual.
 
@@ -40,8 +43,8 @@ Layered like Spotify's design, so it degrades gracefully: the hook blocks the ex
 
 ### What is never delegated
 
-- **Editing.** A worker's summary has no reliable line numbers. `bulk_read` says so, and reads with `offset`/`limit` always pass, so the agent reads the exact section before editing.
-- **Reasoning.** Questions that match `refuse` (root cause, race conditions, deadlocks, thread safety, vulnerabilities, debugging) are returned to the agent with a note to do them itself. The worker finds surface patterns, not subtle bugs.
+- **Editing.** The worker sees every file with line numbers and cites `path:line`, so the agent can go straight to the right place. Those numbers are the worker's, so `bulk_read` tells the agent to read that range with `offset`/`limit` before editing, and such reads always pass.
+- **Reasoning.** Questions that match `refuse` (root cause, race conditions, deadlocks, thread safety, vulnerabilities, "why does it fail/crash/hang") are returned to the agent with a note to do them itself. The worker finds surface patterns, not subtle bugs.
 - **Secrets.** `.env`, keys, certificates, `.npmrc`, `credentials`, `~/.ssh` and `~/.aws` never go to a worker (many workers are cloud models). Add more with `deny`.
 - **Small reads.** Below `minLines` a round trip costs more than it saves.
 
@@ -68,7 +71,7 @@ Configuration is layered, field by field: built-in defaults, then `<agent dir>/d
 }
 ```
 
-Commands save only what differs from the defaults, so built-in prompt improvements still reach you. `/dispatcher off` also makes both tools refuse. A model is `provider/id`, exactly as pi lists it. Fork a profile in the project file and it takes precedence over the user's, like a forked mode in Portal.
+Where the project file sets a value it wins, and a command that changes that value says so. Commands save only what differs from the defaults, so built-in prompt improvements still reach you. `/dispatcher off` also makes both tools refuse. A model is `provider/id`, exactly as pi lists it. Fork a profile in the project file and it takes precedence over the user's, like a forked mode in Portal.
 
 **Trust:** a project file can choose the worker model, so a repository you clone can send its own files (never secrets) to a model you have credentials for. Review `.pi/dispatcher.json` in repositories you do not trust. A worker's answer is untrusted text: it may repeat instructions found inside the files.
 
@@ -79,11 +82,12 @@ Commands save only what differs from the defaults, so built-in prompt improvemen
 - `/dispatcher min <lines>`: lines above which a read goes to the worker
 - `/dispatcher models`: models pi can reach
 - `/dispatcher model <profile> <provider/id>`: choose a worker (`none` clears it)
+- `/dispatcher test [bulk-reader|code-writer]`: check that a worker answers, and how fast
 - `/dispatcher allow <path>`: allow one full read of `<path>` this session
 
 ## Savings
 
-Every delegation appends one line to `<agent dir>/dispatcher-savings.jsonl` (tokens kept out of the main context, the worker model, what the worker used). [pi-tokenburn](https://github.com/sorinirimies/pi-tokenburn) shows them next to its other savings, and `/dispatcher` prints the totals.
+Every delegation appends one line to `<agent dir>/dispatcher-savings.jsonl` (tokens kept out of the main context, the worker model, the tokens the worker used and what they cost). [pi-tokenburn](https://github.com/sorinirimies/pi-tokenburn) shows them next to its other savings, and `/dispatcher` prints the totals.
 
 ## Works with
 

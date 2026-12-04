@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, READER, sanitizeConfig, WRITER } from "../extensions/core/config.ts";
-import { bulkRead, codeWrite, type Env } from "../extensions/tools/delegate.ts";
+import { bulkRead, codeWrite, type Env, numbered } from "../extensions/tools/delegate.ts";
 import { fakeRegistry, type Reply, tmp } from "./helpers.ts";
 
 function env(reply: Reply = { text: "- found" }, over: Record<string, unknown> = {}) {
@@ -23,11 +23,12 @@ describe("bulkRead", () => {
 		const out = await bulkRead(e, { files: ["a.ts", "b.ts"], question: "What is exported?" });
 		expect(out).toStartWith("- found");
 		expect(out).toContain("2 files");
-		expect(out).toContain("No line numbers");
+		expect(out).toContain("path:line references are the worker's");
 		const sent = registry.calls[0]!.context.messages[0].content as string;
-		expect(sent).toContain('<file path="a.ts">');
+		expect(sent).toContain('<file path="a.ts">\n1\texport const a = 1;\n2\texport const a = 1;');
+		expect(sent).toContain('<file path="b.ts">\n1\texport const b = 2;\n</file>');
 		expect(sent).toContain("<question>\nWhat is exported?\n</question>");
-		expect(recorded[0]).toMatchObject({ kind: "read", model: "p/m", files: 2, workerIn: 1000, workerOut: 50 });
+		expect(recorded[0]).toMatchObject({ kind: "read", model: "p/m", files: 2, workerIn: 1000, workerOut: 50, workerUsd: 0 });
 		expect(recorded[0].tokens).toBeGreaterThan(1000);
 	});
 
@@ -134,8 +135,27 @@ describe("codeWrite", () => {
 		await Bun.write(join(cwd, "dir", "f"), "x");
 		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "dir" })).rejects.toThrow("not a regular file");
 		e.config = { ...e.config, enabled: false };
-		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "o.ts" })).rejects.toThrow("dispatcher is off");
-		await expect(bulkRead(e, { files: ["r.ts"], question: "q" })).rejects.toThrow("dispatcher is off");
+		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "o.ts" })).rejects.toThrow("dispatcher: off");
+		await expect(bulkRead(e, { files: ["r.ts"], question: "q" })).rejects.toThrow("dispatcher: off");
+	});
+
+	test("references are sent as they are, without line numbers", async () => {
+		const { e, cwd, registry } = env();
+		await Bun.write(join(cwd, "r.ts"), "first\nsecond\n");
+		await codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "o.ts" });
+		expect(registry.calls[0]!.context.messages[0].content).toContain('<reference path="r.ts">\nfirst\nsecond\n');
+	});
+
+	test("a write that fails is reported, not thrown raw", async () => {
+		const { e, cwd } = env();
+		await Bun.write(join(cwd, "r.ts"), "x");
+		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "r.ts/under-a-file.ts" })).rejects.toThrow(/could not write r\.ts\/under-a-file\.ts \(\w+\)\. Write the file yourself/);
+	});
+
+	test("numbered", () => {
+		expect(numbered("a\nb\n")).toBe("1\ta\n2\tb");
+		expect(numbered("a")).toBe("1\ta");
+		expect(numbered("")).toBe("1\t");
 	});
 
 	test("a symlink cannot lead the write outside the project", async () => {
@@ -151,7 +171,7 @@ describe("codeWrite", () => {
 		const { e, cwd } = env({}, { maxFiles: 1, maxInputChars: 1000 });
 		await Bun.write(join(cwd, "big.ts"), "x".repeat(2000));
 		await Bun.write(join(cwd, "r.ts"), "x");
-		expect(await codeWrite(e, { spec: "debug the crash", reference: ["r.ts"], outPath: "a.ts" })).toContain("not delegated");
+		expect(await codeWrite(e, { spec: "work out why the parser crashes", reference: ["r.ts"], outPath: "a.ts" })).toContain("not delegated");
 		await expect(codeWrite(e, { spec: "s", reference: ["r.ts", "r.ts"], outPath: "a.ts" })).rejects.toThrow("maxFiles=1");
 		await expect(codeWrite(e, { spec: "s", reference: ["big.ts"], outPath: "a.ts" })).rejects.toThrow("maxInputChars");
 		await expect(codeWrite(e, { spec: "s", reference: ["r.ts"], outPath: "a.ts", profile: READER })).rejects.toThrow("needs a write profile");

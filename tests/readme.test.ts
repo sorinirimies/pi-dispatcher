@@ -9,7 +9,7 @@ const readme = readFileSync(join(import.meta.dir, "..", "README.md"), "utf8").re
 
 /** `/dispatcher ...` spans, with `a|b` alternatives and <placeholders> expanded. */
 function documented(): string[] {
-	const PLACEHOLDERS: Record<string, string> = { "<lines>": "400", "<profile>": "bulk-reader", "<provider/id>": "ollama/qwen3.8:latest", "<path>": "src/a.ts" };
+	const PLACEHOLDERS: Record<string, string> = { "[profile]": "", "<lines>": "400", "<profile>": "bulk-reader", "<provider/id>": "ollama/qwen3.8:latest", "<path>": "src/a.ts" };
 	const out = new Set<string>();
 	for (const m of readme.matchAll(/`(\/dispatcher[^`]*)`/g)) {
 		let variants = [m[1]!.replace(/\\\|/g, "|")];
