@@ -81,6 +81,8 @@ Where the project file sets a value it wins, and a command that changes that val
 - `/junior [on|off]`: enable or disable
 - `/junior min <lines>`: lines above which a read goes to the worker
 - `/junior models [filter]`: models pi can reach, current workers marked
+- `/junior reasoning [reader|writer] <off|minimal|low|medium|high>`: thinking level of a worker (no profile sets both)
+- `/junior set [profile] <reasoning|temperature|tokens|timeout> <value>`: any profile setting without editing the JSON (timeout in seconds)
 - `/junior help`: every command with examples
 - `/junior model [reader|writer] <model>`: choose a worker. Loose names work (`haiku`), and with no profile it sets both. `none` clears it
 - `/junior test [bulk-reader|code-writer]`: check that a worker answers, and how fast

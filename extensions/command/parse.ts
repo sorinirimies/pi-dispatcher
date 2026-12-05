@@ -1,5 +1,5 @@
 /** `/junior ...`: parsing and argument completion. Pure: the handler in junior.ts acts on the result. */
-import { isModelRef } from "../core/config.ts";
+import { isModelRef, REASONING_LEVELS } from "../core/config.ts";
 
 export type Command =
 	| { kind: "status" }
@@ -9,11 +9,29 @@ export type Command =
 	| { kind: "models"; filter?: string }
 	| { kind: "help" }
 	| { kind: "model"; profile: string; model: string }
+	| { kind: "set"; profile: string; field: SettingField; value: string | number }
 	| { kind: "test"; profile?: string }
 	| { kind: "allow"; path: string }
 	| { kind: "invalid"; message: string };
 
-export const USAGE = "Usage: /junior [status] · on · off · min <lines> · models [filter] · model [profile] <provider/id|none> · test [profile] · allow <path> · help";
+export type SettingField = "reasoning" | "temperature" | "maxTokens" | "timeoutMs";
+
+const FIELD_ALIASES: Record<string, SettingField> = { reasoning: "reasoning", thinking: "reasoning", temperature: "temperature", temp: "temperature", tokens: "maxTokens", maxtokens: "maxTokens", timeout: "timeoutMs", timeoutms: "timeoutMs" };
+export const SET_USAGE = `Usage: /junior set [profile] <reasoning|temperature|tokens|timeout> <value>   reasoning: ${REASONING_LEVELS.join(" | ")}; temperature 0-2; tokens 256-64000; timeout in seconds (1-600). Shortcut: /junior reasoning [profile] <level>`;
+
+/** Validate one setting value; the number is already in the unit the config stores (timeout: ms). */
+export function parseSetting(field: SettingField, raw: string): { ok: true; value: string | number } | { ok: false; error: string } {
+	if (field === "reasoning") {
+		const v = raw.toLowerCase();
+		return (REASONING_LEVELS as readonly string[]).includes(v) ? { ok: true, value: v } : { ok: false, error: `reasoning must be one of: ${REASONING_LEVELS.join(", ")}` };
+	}
+	const n = Number(raw);
+	const range = { temperature: [0, 2], maxTokens: [256, 64_000], timeoutMs: [1, 600] }[field];
+	if (raw.trim() === "" || !Number.isFinite(n) || n < range[0] || n > range[1]) return { ok: false, error: `${field === "timeoutMs" ? "timeout" : field} must be a number from ${range[0]} to ${range[1]}${field === "timeoutMs" ? " seconds" : ""}` };
+	return { ok: true, value: field === "temperature" ? n : field === "timeoutMs" ? Math.round(n * 1000) : Math.round(n) };
+}
+
+export const USAGE = "Usage: /junior [status] · on · off · min <lines> · models [filter] · model [profile] <provider/id|none> · reasoning [profile] <level> · set [profile] <field> <value> · test [profile] · allow <path> · help";
 
 /** Profile argument meaning "every profile" (`/junior model <provider/id>`). */
 export const ALL_PROFILES = "*";
@@ -25,6 +43,8 @@ export const HELP = [
 	"/junior model reader <model>      bulk-reader only (alias: reader)",
 	"/junior model writer <model>      code-writer only (alias: writer)",
 	"/junior model <profile> none      clear a worker (turns its delegation off)",
+	"/junior reasoning [reader|writer] <off|minimal|low|medium|high>   thinking level of a worker (none = all)",
+	"/junior set [profile] <field> <v> field: reasoning, temperature, tokens, timeout (seconds)",
 	"/junior test [profile]            ask a worker for one word; shows speed and cost",
 	"/junior on | off                  enable or disable delegation",
 	"/junior min <lines>               reads longer than this go to the reader",
@@ -76,6 +96,18 @@ export function parseCommand(args: string | undefined): Command {
 			const n = Number(rest[0]);
 			return Number.isInteger(n) && n >= 20 && n <= 100_000 ? { kind: "min", lines: n } : { kind: "invalid", message: "Usage: /junior min <20-100000>" };
 		}
+		case "reasoning":
+		case "set": {
+			const isSet = cmd.toLowerCase() === "set";
+			// set: [profile] field value; reasoning: [profile] level
+			const args = isSet ? rest : rest.length === 2 ? [rest[0]!, "reasoning", rest[1]!] : ["reasoning", rest[0]!];
+			if (isSet ? rest.length < 2 || rest.length > 3 : rest.length < 1 || rest.length > 2) return { kind: "invalid", message: SET_USAGE };
+			const [profile, field, value] = args.length === 3 ? [args[0]!, args[1]!, args[2]!] : [ALL_PROFILES, args[0]!, args[1]!];
+			const f = FIELD_ALIASES[field.toLowerCase()];
+			if (!f) return { kind: "invalid", message: `Unknown setting "${field}". ${SET_USAGE}` };
+			const v = parseSetting(f, value);
+			return v.ok ? { kind: "set", profile, field: f, value: v.value } : { kind: "invalid", message: v.error };
+		}
 		case "help":
 		case "?":
 			return { kind: "help" };
@@ -116,6 +148,8 @@ const TOP_LEVEL: CompletionItem[] = [
 	{ value: "model ", label: "model", description: "Choose the worker model: /junior model [reader|writer] <model>" },
 	{ value: "test ", label: "test", description: "Ask a worker for a one-word answer: is it reachable, and how fast" },
 	{ value: "allow ", label: "allow", description: "Allow one full read of a file this session" },
+	{ value: "reasoning ", label: "reasoning", description: "Set the thinking level: /junior reasoning [reader|writer] <level>" },
+	{ value: "set ", label: "set", description: "Set reasoning, temperature, tokens or timeout of a profile" },
 	{ value: "help", label: "help", description: "Show every command with examples" },
 ];
 
@@ -144,6 +178,27 @@ export function completions(prefix: string, ctx: CompletionContext = { profiles:
 		}
 		const profile = resolveProfile(first, ctx.profiles) ?? first;
 		const out = modelItems(profile, m[3] ?? "");
+		return out.length ? out : null;
+	}
+	const rs = /^reasoning\s+(\S*)(\s+(\S*))?$/i.exec(text);
+	if (rs) {
+		const levelItems = (prefix: string, typed: string) => REASONING_LEVELS.filter((l) => l.startsWith(typed.toLowerCase())).map((l) => ({ value: `${prefix}${l}`, label: l, description: "reasoning level" }));
+		if (rs[2] === undefined) {
+			const names = [...ctx.profiles, "reader", "writer"].filter((p, i, all) => all.indexOf(p) === i);
+			const out = [...names.filter((p) => p.startsWith(rs[1]!.toLowerCase())).map((p) => ({ value: `reasoning ${p} `, label: p, description: "profile" })), ...levelItems("reasoning ", rs[1]!)];
+			return out.length ? out : null;
+		}
+		const out = levelItems(`reasoning ${rs[1]} `, rs[3] ?? "");
+		return out.length ? out : null;
+	}
+	const st = /^set\s+(\S*)(\s+(\S*))?$/i.exec(text);
+	if (st) {
+		if (st[2] === undefined) {
+			const names = [...ctx.profiles, "reader", "writer"].filter((p, i, all) => all.indexOf(p) === i);
+			const out = [...names, ...Object.keys(FIELD_ALIASES)].filter((p) => p.startsWith(st[1]!.toLowerCase())).map((p) => ({ value: `set ${p} `, label: p, description: p in FIELD_ALIASES ? "setting (all profiles)" : "profile" }));
+			return out.length ? out : null;
+		}
+		const out = ["reasoning", "temperature", "tokens", "timeout"].filter((f) => f.startsWith((st[3] ?? "").toLowerCase())).map((f) => ({ value: `set ${st[1]} ${f} `, label: f, description: "setting" }));
 		return out.length ? out : null;
 	}
 	const t = /^test\s+(\S*)$/i.exec(text);

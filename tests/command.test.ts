@@ -80,12 +80,37 @@ describe("resolveProfile and matchModel", () => {
 	});
 });
 
+describe("set and reasoning", () => {
+	test("parse", () => {
+		expect(parseCommand("reasoning low")).toEqual({ kind: "set", profile: "*", field: "reasoning", value: "low" });
+		expect(parseCommand("reasoning reader HIGH")).toEqual({ kind: "set", profile: "reader", field: "reasoning", value: "high" });
+		expect(parseCommand("set writer temp 0.5")).toEqual({ kind: "set", profile: "writer", field: "temperature", value: 0.5 });
+		expect(parseCommand("set timeout 20")).toEqual({ kind: "set", profile: "*", field: "timeoutMs", value: 20000 });
+		expect(parseCommand("set tokens 2000.4")).toMatchObject({ field: "maxTokens", value: 2000 });
+		for (const bad of ["reasoning", "reasoning a b c", "reasoning max", "set x", "set bogus 1", "set temp 9", "set temp", "set tokens abc", "set a b c d"]) {
+			expect(parseCommand(bad)).toMatchObject({ kind: "invalid" });
+		}
+	});
+	test("completions", () => {
+		const ctx = { profiles: ["bulk-reader", "code-writer"], models: [] };
+		expect(completions("reasoning h", ctx)!.map((c) => c.value)).toEqual(["reasoning high"]);
+		expect(completions("reasoning reader m", ctx)!.map((c) => c.value)).toEqual(["reasoning reader minimal", "reasoning reader medium"]);
+		expect(completions("reasoning rea", ctx)!.map((c) => c.value)).toEqual(["reasoning reader "]);
+		expect(completions("reasoning zz", ctx)).toBeNull();
+		expect(completions("reasoning reader zz", ctx)).toBeNull();
+		expect(completions("set te", ctx)!.map((c) => c.value)).toEqual(["set temperature ", "set temp "]);
+		expect(completions("set reader t", ctx)!.map((c) => c.value)).toEqual(["set reader temperature ", "set reader tokens ", "set reader timeout "]);
+		expect(completions("set zz", ctx)).toBeNull();
+		expect(completions("set reader zz", ctx)).toBeNull();
+	});
+});
+
 describe("completions", () => {
 	test("top level words, with a label for every item", () => {
 		expect(completions("of")!.map((c) => c.value)).toEqual(["off"]);
-		expect(completions("")!.length).toBe(9);
+		expect(completions("")!.length).toBe(11);
 		expect(completions("zzz")).toBeNull();
-		expect(completions(undefined as any)!.length).toBe(9);
+		expect(completions(undefined as any)!.length).toBe(11);
 		for (const c of completions("")!) expect(c.label).toBeTruthy();
 	});
 

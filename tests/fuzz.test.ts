@@ -55,7 +55,7 @@ function fuzz(name: string, fn: (r: () => number) => void, iters = ITERS) {
 describe("fuzz", () => {
 	fuzz("parseCommand never throws and always returns a known kind", (r) => {
 		const kind = parseCommand(text(r, 40)).kind;
-		expect(["status", "on", "off", "min", "models", "help", "model", "test", "allow", "invalid"]).toContain(kind);
+		expect(["status", "on", "off", "min", "models", "help", "model", "set", "test", "allow", "invalid"]).toContain(kind);
 	});
 
 	fuzz("sanitizeConfig turns any JSON into a valid config", (r) => {

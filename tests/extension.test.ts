@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { configPath, READER } from "../extensions/core/config.ts";
+import { configPath, READER, WRITER } from "../extensions/core/config.ts";
 import { projectConfigPath } from "../extensions/core/config.ts";
 import { readSavings, savingsLogPath } from "../extensions/core/savings.ts";
 import { busyText, statusText, testSummary } from "../extensions/junior.ts";
@@ -258,6 +258,29 @@ describe("/junior command", () => {
 		await s.commands.junior!.handler("status", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toContain("reader (bulk-reader): p/m");
 		expect(s.ctx.notes.at(-1)![0]).toContain("writer (code-writer): none");
+	});
+	test("reasoning and set change the profile settings and persist", async () => {
+		const s = await started();
+		await s.commands.junior!.handler("reasoning low", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual(["junior: bulk-reader: reasoning low\ncode-writer: reasoning low", "info"]);
+		await s.commands.junior!.handler("set writer timeout 20", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toBe("junior: code-writer: 20s timeout");
+		const saved = JSON.parse(readFileSync(configPath(), "utf8")).profiles;
+		expect(saved[READER].reasoning).toBe("low");
+		expect(saved[WRITER].timeoutMs).toBe(20000);
+		await s.commands.junior!.handler("status", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("reasoning low");
+		await s.commands.junior!.handler("set nope temp 1", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual([expect.stringContaining('no profile "nope"'), "warning"]);
+	});
+	test("a project file that defines a setting wins over the command", async () => {
+		const cwd = tmp();
+		await Bun.write(projectConfigPath(cwd), JSON.stringify({ profiles: { [READER]: { reasoning: "high" }, mine: { kind: "read", model: "proj/y" } } }));
+		const s = await started(cwd);
+		await s.commands.junior!.handler("reasoning reader off", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual([expect.stringContaining("overrides it"), "warning"]);
+		await s.commands.junior!.handler("set mine temp 1", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual([expect.stringContaining("defined by this project"), "warning"]);
 	});
 	test("test asks the worker and reports speed, cost or the failure", async () => {
 		const s = await started(undefined, fakeRegistry({ text: "ok", usd: 0.002 }), withWorker);

@@ -274,6 +274,34 @@ export default function (pi: ExtensionAPI) {
 					ctx.ui.notify(`junior: ${lines.join("\n")}`, level);
 					return;
 				}
+				case "set": {
+					const names = Object.keys(config.profiles);
+					const targets = cmd.profile === ALL_PROFILES ? names : [resolveProfile(cmd.profile, names) ?? ""];
+					if (!targets[0]) {
+						ctx.ui.notify(`junior: no profile "${cmd.profile}". Known: ${names.join(", ")} (aliases: reader, writer)`, "warning");
+						return;
+					}
+					const lines: string[] = [];
+					for (const name of targets) {
+						const p = user.profiles[name];
+						if (p) (p as any)[cmd.field] = cmd.value;
+						else lines.push(`${name} is defined by this project; change it in .pi/junior.json`);
+					}
+					relayer();
+					await persist();
+					const shown = cmd.field === "timeoutMs" ? `${(cmd.value as number) / 1000}s timeout` : `${cmd.field} ${cmd.value}`;
+					let level: "info" | "warning" = lines.length ? "warning" : "info";
+					for (const name of targets) {
+						if (!user.profiles[name]) continue;
+						const now = (config.profiles[name] as any)[cmd.field];
+						if (now !== cmd.value) {
+							lines.push(`${name}:${OVERRIDDEN}`);
+							level = "warning";
+						} else lines.push(`${name}: ${shown}`);
+					}
+					ctx.ui.notify(`junior: ${lines.join("\n")}`, level);
+					return;
+				}
 				case "test": {
 					const name = cmd.profile === undefined ? READER : (resolveProfile(cmd.profile, Object.keys(config.profiles)) ?? cmd.profile);
 					const p = config.profiles[name];
