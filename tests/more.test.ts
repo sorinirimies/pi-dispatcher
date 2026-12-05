@@ -72,7 +72,10 @@ describe("glob", () => {
 	});
 });
 
-describe("runCheck", () => {
+// The check commands below are POSIX shell; Windows runs cmd.exe.
+const posix = process.platform === "win32" ? describe.skip : describe;
+
+posix("runCheck", () => {
 	test("pass, fail with output, quoting, timeout, spawn problem", async () => {
 		const cwd = tmp();
 		expect((await runCheck("echo err >&2", "a", cwd)).output).toBe("err");
@@ -108,7 +111,7 @@ function envOf(over: Record<string, unknown>, registry = fakeRegistry()) {
 	return { e, cwd, rec, registry };
 }
 
-describe("write check", () => {
+posix("write check", () => {
 	test("a failing check triggers one retry with the errors; a pass after it is reported", async () => {
 		const reg = seq(["bad", "good"]);
 		const { e, cwd, rec } = envOf({ writeCheck: "grep -q good {file} || (echo 'no good here'; exit 1)" }, reg);

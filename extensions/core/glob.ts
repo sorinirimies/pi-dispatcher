@@ -2,6 +2,8 @@
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
+const fwd = (p: string): string => p.replace(/\\/g, "/");
+
 export const isGlob = (s: string): boolean => /[*?{]/.test(s);
 
 const SKIP = new Set(["node_modules", ".git", "target", "dist", "build", ".next", "coverage", ".venv", "__pycache__"]);
@@ -61,7 +63,7 @@ async function walk(root: string, re: RegExp, limit: number): Promise<{ files: s
 			const full = join(dir, e.name);
 			if (e.isDirectory()) {
 				if (!SKIP.has(e.name)) await visit(full);
-			} else if (e.isFile() && re.test(full)) {
+			} else if (e.isFile() && re.test(fwd(full))) {
 				if (files.length >= limit) {
 					capped = true;
 					return;
@@ -81,7 +83,8 @@ export async function expandPattern(absPattern: string, limit = 300): Promise<{ 
 		if (st?.isDirectory()) return walk(absPattern, /.*/, limit);
 		return { files: [], capped: false };
 	}
-	return walk(staticPrefix(absPattern), globToRegExp(absPattern), limit);
+	const pat = fwd(absPattern);
+	return walk(staticPrefix(pat), globToRegExp(pat), limit);
 }
 
 export async function isDirectory(abs: string): Promise<boolean> {
