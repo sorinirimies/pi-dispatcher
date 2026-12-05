@@ -3,6 +3,18 @@
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by
 [git-cliff](https://git-cliff.org). Do not edit by hand.
 
+## [0.1.4](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.4) — 2026-12-05
+
+
+### ✨ Features
+
+- Model command accepts loose names and sets all profiles, help, models filter, status shows reader/writer, working indicator ([`b4f9c33`](https://github.com/sorinirimies/pi-junior/commit/b4f9c3324dc4b2da0042d4dfa604dc035be38a01))
+- /junior reasoning and /junior set for profile settings ([`1e4d48d`](https://github.com/sorinirimies/pi-junior/commit/1e4d48d5957dbbc90cbdf05775f55f6af02988ab))
+- Byte limit and per-prompt read budget, fallback model, grep/range reads, answer cache, reset, savings report, profile add/remove, test all, redirect notice ([`bdab438`](https://github.com/sorinirimies/pi-junior/commit/bdab43816e1e7825bcc23abe1625ca672e952406))
+
+### 🧪 Tests
+
+- Readme placeholders for the new commands ([`1b98497`](https://github.com/sorinirimies/pi-junior/commit/1b984970b3775e2fd560e66cbfa831dc60e06a6b))
 ## [0.1.3](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.3) — 2026-12-05
 
 
