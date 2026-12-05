@@ -54,7 +54,7 @@ Each profile has a timeout (default 30 s), a token cap and an input cap (`maxInp
 
 ## Profiles: pick the worker, swap it freely
 
-A profile is a worker: model, temperature, token cap, timeout and instructions. Two ship built in, `bulk-reader` (kind `read`) and `code-writer` (kind `write`). Add your own for other jobs (docs, translation, review summaries) and select it with the tool's `profile` argument.
+A profile is a worker: model, `fallback` model, temperature, reasoning, token cap, timeout and instructions. Top-level limits: `minLines`, `minBytes`, `turnBudgetLines`, `maxInputChars`, `maxFiles`. Two ship built in, `bulk-reader` (kind `read`) and `code-writer` (kind `write`). Add your own for other jobs (docs, translation, review summaries) and select it with the tool's `profile` argument.
 
 Configuration is layered, field by field: built-in defaults, then `<agent dir>/junior.json` (user), then `.pi/junior.json` in the project. The extension only ever writes the user file.
 

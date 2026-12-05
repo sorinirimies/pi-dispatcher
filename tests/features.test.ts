@@ -29,6 +29,10 @@ describe("guard: bytes and per-prompt budget", () => {
 		const r = await checkToolCall("read", { path: "c.ts" }, cwd, cfg, new Set(), undefined, budget);
 		expect(r).toContain('bulk_read({files: ["a.ts", "b.ts", "c.ts"]');
 		expect(budget.files).toEqual(["a.ts", "b.ts"]);
+		// the same file read twice counts once
+		const again: Budget = { lines: 0, files: [] };
+		for (let i = 0; i < 4; i++) expect(await checkToolCall("read", { path: "a.ts" }, cwd, cfg, new Set(), undefined, again)).toBeUndefined();
+		expect(again.lines).toBe(90);
 		// bash cat counts as well; the first file is always let through
 		const fresh: Budget = { lines: 0, files: [] };
 		expect(await checkToolCall("bash", { command: "cat a.ts" }, cwd, { ...cfg, turnBudgetLines: 50 }, new Set(), undefined, fresh)).toBeUndefined();
@@ -128,6 +132,12 @@ describe("bulk_read: ranges, grep and cache", () => {
 		await Bun.write(join(cwd, "a.txt"), lines + "more\n");
 		await bulkRead(e, { files: ["a.txt"], question: "what?" });
 		expect(registry.calls.length).toBe(2);
+	});
+	test("the cache stays bounded", async () => {
+		const { e, cwd } = setup();
+		await Bun.write(join(cwd, "a.txt"), lines);
+		for (let i = 0; i < 55; i++) await bulkRead(e, { files: ["a.txt"], question: `q${i}?` });
+		expect(e.cache!.size).toBe(50);
 	});
 	test("a cut-off answer is not cached", async () => {
 		const { e, cwd, registry } = setup({ text: "partial", stopReason: "length" } as any);

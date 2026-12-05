@@ -46,7 +46,7 @@ export async function checkFile(raw: string, cwd: string, config: Config, allowe
 		const c = await countLinesCapped(abs, config.minLines + HEADROOM);
 		const bigBytes = bytes > config.minBytes;
 		if (c.lines <= config.minLines && !bigBytes) {
-			if (budget) {
+			if (budget && !budget.files.includes(raw)) {
 				if (budget.lines + c.lines > config.turnBudgetLines && budget.files.length > 0) return { reason: budgetReason(raw, c.lines, budget, config.turnBudgetLines), lines: c.lines };
 				budget.lines += c.lines;
 				budget.files.push(raw);

@@ -214,7 +214,7 @@ export default function (pi: ExtensionAPI) {
 					const log = await readSavings();
 					const all = log.reduce((n, s) => n + s.tokens, 0);
 					const usd = log.reduce((n, s) => n + (s.workerUsd ?? 0), 0);
-					const profiles = Object.entries(config.profiles).map(([n, p]) => `  ${n} (${p.kind}): ${p.model || "no model"} · temp ${p.temperature} · reasoning ${p.reasoning} · ${p.timeoutMs / 1000}s`);
+					const profiles = Object.entries(config.profiles).map(([n, p]) => `  ${n} (${p.kind}): ${p.model || "no model"} · temp ${p.temperature} · reasoning ${p.reasoning} · ${p.timeoutMs / 1000}s${p.fallback ? ` · fallback ${p.fallback}` : ""}`);
 					const workerOf = (n: string) => config.profiles[n]?.model || "none (not delegating)";
 					ctx.ui.notify([`junior ${config.enabled ? "on" : "off"} · min ${config.minLines} lines${projectRaw === undefined ? "" : " · project file active"}`, `reader (bulk-reader): ${workerOf(READER)}`, `writer (code-writer): ${workerOf(WRITER)}`, "profiles:", ...profiles, `session: ${summarize(stats)}`, `all time: ${log.length} delegations · ~${compactNum(all)} tokens${usd > 0 ? ` · workers cost ${formatUsd(usd)}` : ""}`, "/junior help lists every command"].join("\n"), "info");
 					return;

@@ -190,7 +190,10 @@ export async function bulkRead(env: Env, p: { files: string[]; question: string;
 		throw new Error(`junior: ${r.error}. ${FALLBACK}`);
 	}
 	if ("fellBackFrom" in r && r.fellBackFrom) env.fellBack?.(r.fellBackFrom, r.model);
-	if (!r.truncated) env.cache?.set(cacheKey, r.text);
+	if (!r.truncated && env.cache) {
+		if (env.cache.size >= 50) env.cache.delete(env.cache.keys().next().value!); // bounded: oldest out
+		env.cache.set(cacheKey, r.text);
+	}
 	env.record({ tokens: Math.max(0, tokensOf(chars) - tokensOf(r.text.length)), kind: "read", model: r.model, files: files.length, ...costOf(r) });
 	const note = r.truncated ? " The answer was cut at the worker's token limit: ask a narrower question." : "";
 	return `${r.text}\n\n[junior: ${files.length} file${files.length === 1 ? "" : "s"} (${chars} chars) summarised by ${r.model}. The path:line references are the worker's: before editing, read that range with read offset/limit.${note}]`;
