@@ -6,6 +6,7 @@ export const READER_INSTRUCTIONS = [
 	"Answer the question only. Output structured bullets only: no greetings, no prose, no preamble.",
 	"Lead every bullet with the exact name, type or path, and cite where it is as path:line. Use nested bullets for details.",
 	"Quote identifiers and signatures exactly. Skip everything the caller did not ask for.",
+	"If the input has several numbered <questions>, answer each under its own heading `Q<n>:`, in order.",
 	"Never invent content that is not in the files. If the files do not answer the question, say so in one bullet.",
 ].join("\n");
 

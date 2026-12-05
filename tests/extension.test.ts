@@ -331,6 +331,16 @@ describe("/junior command", () => {
 		await s.hooks.agent_start!({}, s.ctx);
 		expect(await read("b.ts")).toBeUndefined();
 	});
+	test("check sets and clears the write check", async () => {
+		const s = await started();
+		await s.commands.junior!.handler("check bunx tsc --noEmit", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("retries once");
+		expect(JSON.parse(readFileSync(configPath(), "utf8")).writeCheck).toBe("bunx tsc --noEmit");
+		await s.commands.junior!.handler("status", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("check: bunx tsc --noEmit");
+		await s.commands.junior!.handler("check none", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("runs no check");
+	});
 	test("models shows prices; the redirect notice names the file and counts", async () => {
 		const reg = fakeRegistry();
 		reg.getAvailable = () => [{ provider: "p", id: "m", cost: { input: 0.8 } } as any, { provider: "p", id: "other", cost: { input: 0 } } as any];

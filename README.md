@@ -85,6 +85,7 @@ Where the project file sets a value it wins, and a command that changes that val
 - `/junior set [profile] <reasoning|temperature|tokens|timeout> <value>`: any profile setting without editing the JSON (timeout in seconds)
 - `/junior fallback [reader|writer] <model|none>`: a second model tried once when the first fails or times out
 - `/junior reset [profile]`: back to the built-in values (no profile: every setting and profile)
+- `/junior check <command|none>`: a check run after every `code_write` (`bunx tsc --noEmit`, `prettier --check {file}`); on failure the worker gets one retry with the errors
 - `/junior savings`: tokens kept out of context by model, kind and day, with worker cost
 - `/junior profile add <name> [read|write]`: a new profile (copies reader or writer); `/junior profile remove <name>`
 - `/junior test [profile|all]`: time one worker, or all of them
@@ -104,6 +105,15 @@ Full reads are redirected to `bulk_read` when a file passes `minLines` (350) **o
 ## Cheaper reads
 
 `bulk_read` takes `path:100-200` to send only those lines, and `grep` (a regex, with `context` lines, default 5) to send only the matching parts. Line numbers stay those of the file. The same files and question asked twice in a session are answered from a cache without a worker call. Set a `fallback` model per profile in the config (or `/junior fallback p/m`) to retry once when the worker fails.
+
+## More in bulk_read and code_write
+
+- **Several questions, one call:** `questions: [...]` sends the files once and the worker answers `Q1:`, `Q2:`...
+- **Globs and directories:** `files: ["src/**/*.ts", "docs"]`. Secrets, binaries and huge files are skipped quietly; over `maxFiles` is an error.
+- **Auto-chunking:** input over `maxInputChars` is split in up to 6 parts that run in parallel; the answers are joined under `## Part n of m` headings (no extra model call to merge). A part that fails is named so you can read it yourself.
+- **Citation check:** every `path:line` in an answer is verified locally against the files the worker saw. A line without the quoted identifier moves to the nearest line that has it (±25), otherwise it is marked `⚠`. Zero tokens. The footer reports how many were fixed.
+- **Write check:** set `writeCheck` (user file only, a project file cannot set it) or `/junior check <command|none>`. After `code_write` the command runs with `{file}` replaced; on failure the worker retries once with the errors, and the agent sees only pass or the remaining errors.
+- **Benchmark:** `just bench provider/id ...` runs fixed questions over generated files and prints score, speed and cost per worker model, plus what the budget, ranges, grep, cache and multi-question features save. `--fallback provider/id` also tests a broken primary with that fallback.
 
 ## Savings
 

@@ -159,8 +159,9 @@ export default function (pi: ExtensionAPI) {
 		description:
 			"Have a cheaper worker model read one or more files and answer one question about them; only the answer comes back, the files never enter your context. Use for understanding large files or several files. Not for debugging or design questions. Before editing, read the range it cites with read offset/limit.",
 		parameters: Type.Object({
-			files: Type.Array(Type.String(), { description: "Paths to read; path:10-200 reads only those lines", minItems: 1 }),
-			question: Type.String({ description: "One precise question about the files" }),
+			files: Type.Array(Type.String(), { description: "Paths, globs (src/**/*.ts), or directories; path:10-200 reads only those lines", minItems: 1 }),
+			question: Type.Optional(Type.String({ description: "One precise question about the files" })),
+			questions: Type.Optional(Type.Array(Type.String(), { description: "Several questions answered in ONE call (files are sent once); use instead of calling again" })),
 			grep: Type.Optional(Type.String({ description: "Regex: send only matching lines plus context (cheaper)" })),
 			context: Type.Optional(Type.Number({ description: "Lines of context around grep matches (default 5)" })),
 			profile: Type.Optional(Type.String({ description: "Worker profile (default bulk-reader)" })),
@@ -198,7 +199,7 @@ export default function (pi: ExtensionAPI) {
 			const cmd = parseCommand(args);
 			/** Lay the project file over the changed user settings again: it still wins where it says something. */
 			const relayer = () => {
-				config = sanitizeConfig(projectRaw, user);
+				config = sanitizeConfig(projectRaw, user, true);
 			};
 			// The setting applies to this session either way; a failed save only means it is not remembered.
 			const persist = async () => {
@@ -216,7 +217,7 @@ export default function (pi: ExtensionAPI) {
 					const usd = log.reduce((n, s) => n + (s.workerUsd ?? 0), 0);
 					const profiles = Object.entries(config.profiles).map(([n, p]) => `  ${n} (${p.kind}): ${p.model || "no model"} · temp ${p.temperature} · reasoning ${p.reasoning} · ${p.timeoutMs / 1000}s${p.fallback ? ` · fallback ${p.fallback}` : ""}`);
 					const workerOf = (n: string) => config.profiles[n]?.model || "none (not delegating)";
-					ctx.ui.notify([`junior ${config.enabled ? "on" : "off"} · min ${config.minLines} lines${projectRaw === undefined ? "" : " · project file active"}`, `reader (bulk-reader): ${workerOf(READER)}`, `writer (code-writer): ${workerOf(WRITER)}`, "profiles:", ...profiles, `session: ${summarize(stats)}`, `all time: ${log.length} delegations · ~${compactNum(all)} tokens${usd > 0 ? ` · workers cost ${formatUsd(usd)}` : ""}`, "/junior help lists every command"].join("\n"), "info");
+					ctx.ui.notify([`junior ${config.enabled ? "on" : "off"} · min ${config.minLines} lines${config.writeCheck ? ` · check: ${config.writeCheck}` : ""}${projectRaw === undefined ? "" : " · project file active"}`, `reader (bulk-reader): ${workerOf(READER)}`, `writer (code-writer): ${workerOf(WRITER)}`, "profiles:", ...profiles, `session: ${summarize(stats)}`, `all time: ${log.length} delegations · ~${compactNum(all)} tokens${usd > 0 ? ` · workers cost ${formatUsd(usd)}` : ""}`, "/junior help lists every command"].join("\n"), "info");
 					return;
 				}
 				case "on":
@@ -332,12 +333,19 @@ export default function (pi: ExtensionAPI) {
 					for (const name of targets) delete user.profiles[name];
 					if (cmd.profile === undefined) {
 						// everything: settings too
-						for (const k of ["enabled", "showStatus", "minLines", "minBytes", "turnBudgetLines", "maxInputChars", "maxFiles", "logSavings", "refuse", "deny"] as const) (user as any)[k] = (DEFAULT_CONFIG as any)[k];
+						for (const k of ["enabled", "showStatus", "minLines", "writeCheck", "minBytes", "turnBudgetLines", "maxInputChars", "maxFiles", "logSavings", "refuse", "deny"] as const) (user as any)[k] = (DEFAULT_CONFIG as any)[k];
 					}
 					relayer();
 					await persist();
 					const note = targets.some((n) => !DEFAULT_CONFIG.profiles[n]) ? " (custom profiles you added are removed)" : "";
 					ctx.ui.notify(`junior: reset ${cmd.profile === undefined ? "all settings and profiles" : targets.join(", ")} to the built-in values${note}. Choose workers again with /junior model.`, "info");
+					return;
+				}
+				case "check": {
+					user.writeCheck = cmd.command;
+					relayer();
+					await persist();
+					ctx.ui.notify(cmd.command ? `junior: code_write now runs \`${config.writeCheck}\` on each file and retries once with the errors` : "junior: code_write runs no check", "info");
 					return;
 				}
 				case "savings": {

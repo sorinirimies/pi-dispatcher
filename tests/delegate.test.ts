@@ -98,7 +98,9 @@ describe("bulkRead", () => {
 	test("an empty path list entry or directory is a problem, not a crash", async () => {
 		const { e, cwd } = env();
 		await Bun.write(join(cwd, "d", "f"), "x");
-		await expect(bulkRead(e, { files: ["d"], question: "q" })).rejects.toThrow("not a readable file");
+		await bulkRead(e, { files: ["d"], question: "q" });
+		await Bun.write(join(cwd, "e", ".gitkeep.bin"), Buffer.from([0, 1, 2]));
+		await expect(bulkRead(e, { files: ["e"], question: "q" })).rejects.toThrow("matched no readable text files");
 	});
 });
 

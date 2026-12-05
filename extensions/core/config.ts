@@ -37,6 +37,11 @@ export interface Config {
 	showStatus: boolean;
 	/** `read` of a text file longer than this (without offset/limit) is redirected to the worker. */
 	minLines: number;
+	/**
+	 * Shell command run after code_write, with {file} replaced by the written path (e.g. "bunx tsc --noEmit", "prettier --check {file}").
+	 * Honoured from the USER file only: a project file you cloned must not choose a command to run.
+	 */
+	writeCheck: string;
 	/** ...or a file larger than this many bytes (minified JSON/JS has few, very long lines). */
 	minBytes: number;
 	/** Whole-file reads allowed per prompt, in lines, summed over files that each pass minLines. Past it, bulk_read. */
@@ -60,6 +65,7 @@ export const DEFAULT_CONFIG: Config = {
 	enabled: true,
 	showStatus: true,
 	minLines: 350,
+	writeCheck: "",
 	minBytes: 40_000,
 	turnBudgetLines: 900,
 	maxInputChars: 400_000,
@@ -120,7 +126,7 @@ function sanitizeProfile(raw: unknown, base: Profile | undefined): Profile | und
 }
 
 /** `raw` laid over `base` (the defaults, or a lower layer): valid fields win, the rest is inherited. */
-export function sanitizeConfig(raw: unknown, base: Config = DEFAULT_CONFIG): Config {
+export function sanitizeConfig(raw: unknown, base: Config = DEFAULT_CONFIG, fromProject = false): Config {
 	const r = isRecord(raw) ? raw : {};
 	// Copies, never the base objects: a caller that edits one layer must not change the defaults.
 	const profiles: Record<string, Profile> = Object.fromEntries(Object.entries(base.profiles).map(([k, v]) => [k, { ...v }]));
@@ -135,6 +141,7 @@ export function sanitizeConfig(raw: unknown, base: Config = DEFAULT_CONFIG): Con
 		enabled: typeof r.enabled === "boolean" ? r.enabled : base.enabled,
 		showStatus: typeof r.showStatus === "boolean" ? r.showStatus : base.showStatus,
 		minLines: clampInt(r.minLines, 20, 100_000, base.minLines),
+		writeCheck: !fromProject && typeof r.writeCheck === "string" ? r.writeCheck.trim().slice(0, 500) : base.writeCheck,
 		minBytes: clampInt(r.minBytes, 1000, 50_000_000, base.minBytes),
 		turnBudgetLines: clampInt(r.turnBudgetLines, 50, 1_000_000, base.turnBudgetLines),
 		maxInputChars: clampInt(r.maxInputChars, 1000, 5_000_000, base.maxInputChars),
@@ -186,7 +193,7 @@ export interface Layers {
 export async function readLayers(cwd: string, userPath = configPath()): Promise<Layers> {
 	const [u, p] = await Promise.all([readLayer(userPath), readLayer(projectConfigPath(cwd))]);
 	const user = sanitizeConfig(u.raw);
-	const effective = sanitizeConfig(p.raw, user);
+	const effective = sanitizeConfig(p.raw, user, true);
 	return { user, effective, projectRaw: p.raw, problems: [u.problem, p.problem].filter((x): x is string => !!x) };
 }
 
@@ -196,7 +203,7 @@ export async function readLayers(cwd: string, userPath = configPath()): Promise<
  */
 export function compactConfig(config: Config, base: Config = DEFAULT_CONFIG): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
-	for (const key of ["enabled", "showStatus", "minLines", "minBytes", "turnBudgetLines", "maxInputChars", "maxFiles", "logSavings", "refuse", "deny"] as const) {
+	for (const key of ["enabled", "showStatus", "minLines", "writeCheck", "minBytes", "turnBudgetLines", "maxInputChars", "maxFiles", "logSavings", "refuse", "deny"] as const) {
 		if (JSON.stringify(config[key]) !== JSON.stringify(base[key])) out[key] = config[key];
 	}
 	const profiles: Record<string, unknown> = {};

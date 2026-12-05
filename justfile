@@ -41,6 +41,10 @@ coverage: _check-bun
     bun test
     nu scripts/ci/coverage_summary.nu
 
+# Benchmark worker models and the savings features: just bench [provider/id ...] [--fallback provider/id]
+bench *args: _check-bun
+    bun bench/main.ts {{args}}
+
 # Nushell script tests
 test-nu:
     nu scripts/tests/run_all.nu

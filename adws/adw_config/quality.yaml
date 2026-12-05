@@ -1,0 +1,39 @@
+# quality.yaml — deterministic lint/typecheck/build/test commands, as data.
+#
+# Rust workflow phases read this file at runtime, so wiring a repository's
+# real test/lint/build commands never needs a recompile.
+#
+# Every block ships as an `echo` placeholder until you replace it. Workflows
+# using quality checks fail closed while any placeholder remains; Clockwerk
+# never reports green for a suite that did not run.
+#
+# Two rules when you write the real command:
+#   1. argv is a LIST, never a shell string — no quoting bugs, no injection.
+#   2. Call binaries by BARE NAME (`bun`, `uv`, `pytest`). These commands
+#      inherit the operator's own environment, so they resolve exactly as
+#      they do in your terminal — never hard-code an absolute path.
+
+checks:
+  - name: test
+    area: backend
+    operation: build
+    argv: ["echo", "PLACEHOLDER test: edit adws/adw_config/quality.yaml and replace this with the real test command, e.g. [bun, test] or [uv, run, pytest, -q]"]
+    timeout_seconds: 600
+
+  - name: lint
+    area: backend
+    operation: lint
+    argv: ["echo", "PLACEHOLDER lint: e.g. [bun, x, oxlint@1.36.0, src]"]
+    timeout_seconds: 120
+
+  - name: typecheck
+    area: backend
+    operation: typecheck
+    argv: ["echo", "PLACEHOLDER typecheck: e.g. [bun, x, tsc, --noEmit]"]
+    timeout_seconds: 120
+
+  - name: build
+    area: backend
+    operation: build
+    argv: ["echo", "PLACEHOLDER build: e.g. [bun, build, src/index.ts, --outdir, dist]"]
+    timeout_seconds: 120

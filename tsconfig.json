@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": false
   },
-  "include": ["extensions", "tests"]
+  "include": ["extensions", "tests", "bench"]
 }

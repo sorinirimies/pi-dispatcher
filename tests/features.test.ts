@@ -174,6 +174,9 @@ describe("parse and completions of the new commands", () => {
 		expect(parseCommand("reset")).toEqual({ kind: "reset", profile: undefined });
 		expect(parseCommand("reset reader")).toEqual({ kind: "reset", profile: "reader" });
 		expect(parseCommand("reset a b")).toMatchObject({ kind: "invalid" });
+		expect(parseCommand("check bunx tsc --noEmit")).toEqual({ kind: "check", command: "bunx tsc --noEmit" });
+		expect(parseCommand("check NONE")).toEqual({ kind: "check", command: "" });
+		expect(parseCommand("check")).toMatchObject({ kind: "invalid" });
 		expect(parseCommand("savings")).toEqual({ kind: "savings" });
 		expect(parseCommand("savings x")).toMatchObject({ kind: "invalid" });
 		expect(parseCommand("profile add docs")).toEqual({ kind: "profile", action: "add", name: "docs", profileKind: undefined });
