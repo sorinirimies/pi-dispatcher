@@ -72,22 +72,21 @@ describe("glob", () => {
 	});
 });
 
-// The check commands below are POSIX shell; Windows runs cmd.exe.
-const posix = process.platform === "win32" ? describe.skip : describe;
-
-posix("runCheck", () => {
+describe("runCheck", () => {
 	test("pass, fail with output, quoting, timeout, spawn problem", async () => {
 		const cwd = tmp();
-		expect((await runCheck("echo err >&2", "a", cwd)).output).toBe("err");
-		expect(await runCheck("true", "a.ts", cwd)).toEqual({ ok: true, output: "" });
-		const bad = await runCheck("echo boom {file}; exit 3", "it's.ts", cwd);
-		expect(bad).toEqual({ ok: false, output: "boom it's.ts" });
-		expect((await runCheck("yes x | head -c 9000; exit 1", "a", cwd)).output).toContain("(cut)");
-		expect((await runCheck("sleep 5", "a", cwd, undefined, 100)).output).toContain("timed out");
+		expect((await runCheck(`node -e "console.error('err')"`, "a", cwd)).output).toBe("err");
+		expect(await runCheck(`node -e "0"`, "a.ts", cwd)).toEqual({ ok: true, output: "" });
+		const q = await runCheck(`node -e "console.log(process.argv[1])" {file}`, "it's a.ts", cwd);
+		expect(q).toEqual({ ok: true, output: "it's a.ts" });
+		const bad = await runCheck(`node -e "console.log('boom');process.exit(3)"`, "a", cwd);
+		expect(bad).toEqual({ ok: false, output: "boom" });
+		expect((await runCheck(`node -e "console.log('x'.repeat(9000));process.exit(1)"`, "a", cwd)).output).toContain("(cut)");
+		expect((await runCheck(`node -e "setTimeout(()=>{},3000)"`, "a", cwd, undefined, 100)).output).toContain("timed out");
 		const ac = new AbortController();
 		ac.abort();
-		expect((await runCheck("true", "a", cwd, ac.signal)).ok).toBe(false);
-		expect((await runCheck("true", "a", join(cwd, "missing-dir"))).ok).toBe(false);
+		expect((await runCheck(`node -e "0"`, "a", cwd, ac.signal)).ok).toBe(false);
+		expect((await runCheck(`node -e "0"`, "a", join(cwd, "missing-dir"))).ok).toBe(false);
 	});
 });
 
@@ -111,10 +110,10 @@ function envOf(over: Record<string, unknown>, registry = fakeRegistry()) {
 	return { e, cwd, rec, registry };
 }
 
-posix("write check", () => {
+describe("write check", () => {
 	test("a failing check triggers one retry with the errors; a pass after it is reported", async () => {
 		const reg = seq(["bad", "good"]);
-		const { e, cwd, rec } = envOf({ writeCheck: "grep -q good {file} || (echo 'no good here'; exit 1)" }, reg);
+		const { e, cwd, rec } = envOf({ writeCheck: `node -e "const t=require('fs').readFileSync(process.argv[1],'utf8');if(!t.includes('good')){console.log('no good here');process.exit(1)}" {file}` }, reg);
 		await Bun.write(join(cwd, "ref.ts"), "x\n");
 		const msg = await codeWrite(e, { spec: "s", reference: ["ref.ts"], outPath: "o.ts" });
 		expect(msg).toContain("passed after one retry");
@@ -126,11 +125,11 @@ posix("write check", () => {
 		expect(rec[0].workerIn).toBe(20);
 	});
 	test("a first pass needs no retry; a double failure says so and keeps the file", async () => {
-		const ok = envOf({ writeCheck: "true" }, seq(["a"]));
+		const ok = envOf({ writeCheck: `node -e "0"` }, seq(["a"]));
 		await Bun.write(join(ok.cwd, "ref.ts"), "x\n");
 		expect(await codeWrite(ok.e, { spec: "s", reference: ["ref.ts"], outPath: "o.ts" })).toMatch(/passed\. The code/);
 		expect(ok.registry.calls.length).toBe(1);
-		const bad = envOf({ writeCheck: "echo nope; exit 1" }, seq(["a", "b"]));
+		const bad = envOf({ writeCheck: `node -e "console.log('nope');process.exit(1)"` }, seq(["a", "b"]));
 		await Bun.write(join(bad.cwd, "ref.ts"), "x\n");
 		const msg = await codeWrite(bad.e, { spec: "s", reference: ["ref.ts"], outPath: "o.ts" });
 		expect(msg).toContain("CHECK FAILED even after one retry");
@@ -142,7 +141,7 @@ posix("write check", () => {
 		const inner = reg.streamSimple;
 		let n = 0;
 		reg.streamSimple = (m: any, c: any, o: any) => (n++ === 0 ? inner(m, c, o) : { result: async () => ({ content: [], stopReason: "error", errorMessage: "x", usage: {} }) });
-		const { e, cwd } = envOf({ writeCheck: "exit 1" }, reg);
+		const { e, cwd } = envOf({ writeCheck: `node -e "process.exit(1)"` }, reg);
 		await Bun.write(join(cwd, "ref.ts"), "x\n");
 		expect(await codeWrite(e, { spec: "s", reference: ["ref.ts"], outPath: "o.ts" })).toContain("CHECK FAILED even after one retry");
 		expect(await Bun.file(join(cwd, "o.ts")).text()).toBe("a\n");

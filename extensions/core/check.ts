@@ -10,7 +10,7 @@ export interface CheckResult {
 const MAX_OUTPUT = 3000;
 const TIMEOUT_MS = 90_000;
 
-const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
+const quote = (s: string): string => (process.platform === "win32" ? `"${s.replace(/"/g, '""')}"` : `'${s.replace(/'/g, `'\\''`)}'`);
 
 /** Run `command` (with `{file}` replaced by the quoted path) in `cwd`. Never throws. */
 export function runCheck(command: string, file: string, cwd: string, signal?: AbortSignal, timeoutMs = TIMEOUT_MS): Promise<CheckResult> {
