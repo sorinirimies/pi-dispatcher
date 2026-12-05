@@ -3,6 +3,20 @@
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by
 [git-cliff](https://git-cliff.org). Do not edit by hand.
 
+## [0.1.5](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.5) — 2026-12-05
+
+
+### ✨ Features
+
+- Citation check, benchmark (just bench), write check with retry, several questions, auto-chunking, glob input ([`b5a8c4a`](https://github.com/sorinirimies/pi-junior/commit/b5a8c4a8e99f9562f3eded22bd90abc16c53399d))
+
+### 🐛 Fixes
+
+- Budget counts a file once, bounded cache, status shows fallback, document limits ([`c472aca`](https://github.com/sorinirimies/pi-junior/commit/c472acab43e29e8a7922e1797cb8bbbb2496a4a5))
+
+### 🧪 Tests
+
+- Cover check and bench wrappers; coverage gate green ([`ea196a1`](https://github.com/sorinirimies/pi-junior/commit/ea196a1ca221d24c3dc71da53078ee56c9f63ee2))
 ## [0.1.4](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.4) — 2026-12-05
 
 
