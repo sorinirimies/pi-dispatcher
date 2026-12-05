@@ -8,8 +8,8 @@
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { completions, parseCommand } from "./command/parse.ts";
-import { type Config, DEFAULT_CONFIG, READER, readLayers, saveConfig, sanitizeConfig } from "./core/config.ts";
+import { ALL_PROFILES, completions, HELP, matchModel, parseCommand, resolveProfile } from "./command/parse.ts";
+import { type Config, DEFAULT_CONFIG, READER, WRITER, readLayers, saveConfig, sanitizeConfig } from "./core/config.ts";
 import { checkToolCall } from "./core/guard.ts";
 import { resolvePath } from "./core/paths.ts";
 import { appendSaving, emptyStats, formatUsd, readSavings, summarize } from "./core/savings.ts";
@@ -19,11 +19,18 @@ import { bulkRead, codeWrite, type Env } from "./tools/delegate.ts";
 
 type Ui = { ui: { setStatus(key: string, text: string): void } };
 
+const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+/** The status line while a worker runs: a spinner, what it does, which model, how long. */
+export const busyText = (what: string, model: string, ms: number, frame: number, more: number): string =>
+	`junior ${FRAMES[frame % FRAMES.length]} ${what}${more > 0 ? ` (+${more} more)` : ""} · ${model || "worker"} · ${Math.round(ms / 1000)}s`;
+
 const clone = (c: Config): Config => sanitizeConfig(JSON.parse(JSON.stringify(c)), DEFAULT_CONFIG);
 
 export const statusText = (c: Config, saved: number): string => {
 	const m = c.profiles[READER]?.model;
-	return `junior: ${m ? m : "no worker"}${saved > 0 ? ` · ~${compactNum(saved)} saved` : ""}`;
+	const w = c.profiles[WRITER]?.model;
+	return `junior: ${m ? m : "no worker"}${w && w !== m ? ` · writer ${w}` : ""}${saved > 0 ? ` · ~${compactNum(saved)} saved` : ""}`;
 };
 
 /** The result of `/junior test`: reachable or not, how fast, and a nudge when it is too slow to be worth delegating to. */
@@ -50,9 +57,40 @@ export default function (pi: ExtensionAPI) {
 	const allowed = new Set<string>();
 	let modelIds: string[] = [];
 
-	const showStatus = (ctx: Ui) => ctx.ui.setStatus("junior", config.enabled && config.showStatus ? statusText(config, stats.tokens) : "");
+	const showStatus = (ctx: Ui) => {
+		if (busy.size === 0) ctx.ui.setStatus("junior", config.enabled && config.showStatus ? statusText(config, stats.tokens) : "");
+	};
 
-	const envOf = (ctx: any, signal?: AbortSignal): Env => ({
+	/** Jobs in flight. While any runs the status line animates; one job started later shows as "+N more". */
+	const busy = new Map<number, { what: string; model: string; since: number }>();
+	let jobId = 0;
+	let timer: ReturnType<typeof setInterval> | undefined;
+	let frame = 0;
+	const paintBusy = (ctx: Ui) => {
+		const jobs = [...busy.values()];
+		const first = jobs[0];
+		if (!first) return;
+		ctx.ui.setStatus("junior", busyText(first.what, first.model, Date.now() - first.since, frame++, jobs.length - 1));
+	};
+	const working = (ctx: Ui, onUpdate?: (u: any) => void) => (what: string, model: string) => {
+		const id = ++jobId;
+		busy.set(id, { what, model, since: Date.now() });
+		onUpdate?.({ content: [{ type: "text", text: `junior: ${what} with ${model || "the worker"}…` }], details: {} });
+		paintBusy(ctx);
+		timer ??= setInterval(() => paintBusy(ctx), 150);
+		timer.unref?.();
+		return () => {
+			busy.delete(id);
+			if (busy.size === 0 && timer) {
+				clearInterval(timer);
+				timer = undefined;
+			}
+			showStatus(ctx);
+		};
+	};
+
+	const envOf = (ctx: any, signal?: AbortSignal, onUpdate?: (u: any) => void): Env => ({
+		working: working(ctx, onUpdate),
 		cwd: ctx.cwd ?? cwd,
 		config,
 		registry: ctx.modelRegistry,
@@ -110,8 +148,8 @@ export default function (pi: ExtensionAPI) {
 			question: Type.String({ description: "One precise question about the files" }),
 			profile: Type.Optional(Type.String({ description: "Worker profile (default bulk-reader)" })),
 		}),
-		async execute(_id, params, signal, _onUpdate, ctx) {
-			const text = await bulkRead(envOf(ctx, signal), params);
+		async execute(_id, params, signal, onUpdate, ctx) {
+			const text = await bulkRead(envOf(ctx, signal, onUpdate), params);
 			return { content: [{ type: "text", text }], details: {} };
 		},
 	});
@@ -128,14 +166,14 @@ export default function (pi: ExtensionAPI) {
 			overwrite: Type.Optional(Type.Boolean({ description: "Replace the file if it exists" })),
 			profile: Type.Optional(Type.String({ description: "Worker profile (default code-writer)" })),
 		}),
-		async execute(_id, params, signal, _onUpdate, ctx) {
-			const text = await codeWrite(envOf(ctx, signal), params);
+		async execute(_id, params, signal, onUpdate, ctx) {
+			const text = await codeWrite(envOf(ctx, signal, onUpdate), params);
 			return { content: [{ type: "text", text }], details: {} };
 		},
 	});
 
 	pi.registerCommand("junior", {
-		description: "pi-junior: status, on, off, min <lines>, models, model <profile> <provider/id>, test [profile], allow <path>",
+		description: "pi-junior: status, help, models [filter], model [reader|writer] <model>, test, on, off, min, allow",
 		getArgumentCompletions: (prefix: string) => {
 			return completions(prefix, { profiles: Object.keys(config.profiles), models: modelIds });
 		},
@@ -160,7 +198,8 @@ export default function (pi: ExtensionAPI) {
 					const all = log.reduce((n, s) => n + s.tokens, 0);
 					const usd = log.reduce((n, s) => n + (s.workerUsd ?? 0), 0);
 					const profiles = Object.entries(config.profiles).map(([n, p]) => `  ${n} (${p.kind}): ${p.model || "no model"} · temp ${p.temperature} · reasoning ${p.reasoning} · ${p.timeoutMs / 1000}s`);
-					ctx.ui.notify([`junior ${config.enabled ? "on" : "off"} · min ${config.minLines} lines${projectRaw === undefined ? "" : " · project file active"}`, ...profiles, `session: ${summarize(stats)}`, `all time: ${log.length} delegations · ~${compactNum(all)} tokens${usd > 0 ? ` · workers cost ${formatUsd(usd)}` : ""}`].join("\n"), "info");
+					const workerOf = (n: string) => config.profiles[n]?.model || "none (not delegating)";
+					ctx.ui.notify([`junior ${config.enabled ? "on" : "off"} · min ${config.minLines} lines${projectRaw === undefined ? "" : " · project file active"}`, `reader (bulk-reader): ${workerOf(READER)}`, `writer (code-writer): ${workerOf(WRITER)}`, "profiles:", ...profiles, `session: ${summarize(stats)}`, `all time: ${log.length} delegations · ~${compactNum(all)} tokens${usd > 0 ? ` · workers cost ${formatUsd(usd)}` : ""}`, "/junior help lists every command"].join("\n"), "info");
 					return;
 				}
 				case "on":
@@ -180,34 +219,63 @@ export default function (pi: ExtensionAPI) {
 					ctx.ui.notify(`junior: reads over ${config.minLines} lines go to the worker${won ? "" : OVERRIDDEN}`, won ? "info" : "warning");
 					return;
 				}
+				case "help":
+					ctx.ui.notify(HELP, "info");
+					return;
 				case "models": {
-					const ids = (ctx.modelRegistry.getAvailable() as { provider: string; id: string }[]).map((m) => `${m.provider}/${m.id}`);
-					modelIds = ids;
-					ctx.ui.notify(ids.length ? `Models you can choose (prefer a cheap, fast one):\n${ids.slice(0, 60).join("\n")}${ids.length > 60 ? `\n… and ${ids.length - 60} more` : ""}` : "No models with credentials configured.", "info");
+					const all = (ctx.modelRegistry.getAvailable() as { provider: string; id: string }[]).map((m) => `${m.provider}/${m.id}`);
+					modelIds = all;
+					const f = cmd.filter?.toLowerCase();
+					const ids = f ? all.filter((id) => id.toLowerCase().includes(f)) : all;
+					const used = (id: string) => Object.entries(config.profiles).filter(([, p]) => p.model === id).map(([n]) => n);
+					const line = (id: string) => (used(id).length ? `${id}   ← ${used(id).join(", ")}` : id);
+					const now = `Current: reader ${config.profiles[READER]?.model || "none"} · writer ${config.profiles[WRITER]?.model || "none"}`;
+					ctx.ui.notify(ids.length ? `${now}\nModels you can choose (prefer a cheap, fast one)${f ? ` matching "${cmd.filter}"` : ""}:\n${ids.slice(0, 60).map(line).join("\n")}${ids.length > 60 ? `\n… and ${ids.length - 60} more (narrow with /junior models <filter>)` : ""}` : all.length ? `${now}\nNo model matches "${cmd.filter}".` : "No models with credentials configured.", "info");
 					return;
 				}
 				case "model": {
-					if (!config.profiles[cmd.profile]) {
-						ctx.ui.notify(`junior: no profile "${cmd.profile}". Known: ${Object.keys(config.profiles).join(", ")}`, "warning");
+					const names = Object.keys(config.profiles);
+					const targets = cmd.profile === ALL_PROFILES ? names : [resolveProfile(cmd.profile, names) ?? ""];
+					if (!targets[0]) {
+						ctx.ui.notify(`junior: no profile "${cmd.profile}". Known: ${names.join(", ")} (aliases: reader, writer)`, "warning");
 						return;
 					}
-					const p = user.profiles[cmd.profile];
-					if (!p) {
-						ctx.ui.notify(`junior: profile "${cmd.profile}" is defined by this project; change its model in .pi/junior.json`, "warning");
-						return;
+					let model = cmd.model;
+					if (model) {
+						const matched = matchModel(model, modelIds);
+						if (!matched.ok) {
+							ctx.ui.notify(`junior: ${matched.error}`, "warning");
+							return;
+						}
+						model = matched.model;
 					}
-					p.model = cmd.model;
+					const lines: string[] = [];
+					let level: "info" | "warning" = "info";
+					for (const name of targets) {
+						const p = user.profiles[name];
+						if (!p) {
+							lines.push(`${name} is defined by this project; change its model in .pi/junior.json`);
+							level = "warning";
+							continue;
+						}
+						p.model = model;
+					}
 					relayer();
 					await persist();
-					const e = config.profiles[cmd.profile]!;
-					const overridden = e.model !== cmd.model;
-					const unusable = !overridden && e.model ? (resolveModel(ctx.modelRegistry, e) as { error?: string }).error : undefined;
-					const what = e.model ? `${cmd.profile} uses ${e.model}` : `${cmd.profile} has no worker; delegation for it is off`;
-					ctx.ui.notify(`junior: ${what}${overridden ? OVERRIDDEN : unusable ? ` (warning: ${unusable})` : ""}`, overridden || unusable ? "warning" : "info");
+					for (const name of targets) {
+						if (!user.profiles[name]) continue;
+						const e = config.profiles[name]!;
+						const overridden = e.model !== model;
+						const unusable = !overridden && e.model ? (resolveModel(ctx.modelRegistry, e) as { error?: string }).error : undefined;
+						const what = e.model ? `${name} uses ${e.model}` : `${name} has no worker; delegation for it is off`;
+						lines.push(`${what}${overridden ? OVERRIDDEN : unusable ? ` (warning: ${unusable})` : ""}`);
+						if (overridden || unusable) level = "warning";
+					}
+					ctx.ui.notify(`junior: ${lines.join("\n")}`, level);
 					return;
 				}
 				case "test": {
-					const name = cmd.profile ?? READER;
+					const name = cmd.profile === undefined ? READER : (resolveProfile(cmd.profile, Object.keys(config.profiles)) ?? cmd.profile);
 					const p = config.profiles[name];
 					if (!p) {
 						ctx.ui.notify(`junior: no profile "${name}". Known: ${Object.keys(config.profiles).join(", ")}`, "warning");

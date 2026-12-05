@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { configPath, READER } from "../extensions/core/config.ts";
 import { projectConfigPath } from "../extensions/core/config.ts";
 import { readSavings, savingsLogPath } from "../extensions/core/savings.ts";
-import { statusText, testSummary } from "../extensions/junior.ts";
+import { busyText, statusText, testSummary } from "../extensions/junior.ts";
 import { DEFAULT_CONFIG } from "../extensions/core/config.ts";
 import { fakeCtx, fakeRegistry, load, tmp } from "./helpers.ts";
 
@@ -55,7 +55,7 @@ describe("session start", () => {
 		const cwd = tmp();
 		await Bun.write(projectConfigPath(cwd), JSON.stringify({ profiles: { [READER]: { model: "proj/x" } } }));
 		const { ctx } = await started(cwd, undefined, withWorker);
-		expect(ctx.status.junior).toBe("junior: proj/x");
+		expect(ctx.status.junior).toBe("junior: proj/x · writer p/m");
 	});
 	test("off hides the status and the hint", async () => {
 		const { ctx } = await started(undefined, undefined, { enabled: false });
@@ -115,6 +115,30 @@ describe("tools", () => {
 		await s.commands.junior!.handler("status", s.ctx);
 		expect(s.ctx.notes.at(-1)![0]).toMatch(/session: 1 delegations[\s\S]*all time: 1 delegations/);
 		expect(s.ctx.notes.at(-1)![0]).not.toContain("workers cost");
+	});
+	test("the status line shows junior working, and the tool streams a progress update", async () => {
+		const s = await started(undefined, fakeRegistry({ text: "- Foo: class" }), withWorker);
+		await Bun.write(join(s.cwd, "a.ts"), "export class Foo {}\n".repeat(300));
+		const seen: string[] = [];
+		const set = s.ctx.ui.setStatus;
+		s.ctx.ui.setStatus = (k: string, t: string) => (seen.push(t), set(k, t));
+		const updates: any[] = [];
+		await s.tools.bulk_read!.execute("1", { files: ["a.ts"], question: "Which classes?" }, undefined, (u: any) => updates.push(u), s.ctx);
+		expect(seen.some((t) => /^junior [⠋-⠿] reading 1 file · p\/m · \d+s$/.test(t))).toBe(true);
+		expect(updates[0].content[0].text).toBe("junior: reading 1 file with p/m…");
+		expect(s.ctx.status.junior).toMatch(/^junior: p\/m/);
+		// writing, two at once, and a worker that fails still ends the spinner
+		await Bun.write(join(s.cwd, "ref.ts"), "export const a = 1;\n");
+		const w = s.tools.code_write!.execute("2", { spec: "x", reference: ["ref.ts"], outPath: "out.ts" }, undefined, undefined, s.ctx);
+		const r = s.tools.bulk_read!.execute("3", { files: ["a.ts"], question: "Which classes?" }, undefined, undefined, s.ctx);
+		await Promise.all([w, r]);
+		expect(busyText("reading 2 files", "p/m", 4200, 11, 1)).toBe("junior ⠙ reading 2 files (+1 more) · p/m · 4s");
+		expect(seen.some((t) => t.includes("writing out.ts"))).toBe(true);
+		expect(s.ctx.status.junior).toMatch(/^junior: p\/m/);
+		const bad = await started(undefined, fakeRegistry({ stopReason: "error", errorMessage: "503" }), withWorker);
+		await Bun.write(join(bad.cwd, "a.ts"), "x\n".repeat(300));
+		await expect(bad.tools.bulk_read!.execute("4", { files: ["a.ts"], question: "q?" }, undefined, undefined, bad.ctx)).rejects.toThrow();
+		expect(bad.ctx.status.junior).toMatch(/^junior: p\/m/);
 	});
 	test("a priced worker shows its cost in the session and all-time lines", async () => {
 		const s = await started(undefined, fakeRegistry({ text: "- a", usd: 0.0125 }), withWorker);
@@ -209,6 +233,31 @@ describe("/junior command", () => {
 		const noAuth = await started(undefined, fakeRegistry({}, { auth: false }));
 		await noAuth.commands.junior!.handler("model bulk-reader p/m", noAuth.ctx);
 		expect(noAuth.ctx.notes.at(-1)).toEqual([expect.stringContaining("no credentials"), "warning"]);
+	});
+	test("models marks the current workers and filters", async () => {
+		const s = await started(undefined, undefined, withWorker);
+		await s.commands.junior!.handler("models", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("p/m   ← bulk-reader");
+		expect(s.ctx.notes.at(-1)![0]).toContain("Current: reader p/m");
+		await s.commands.junior!.handler("models OTH", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain('matching "OTH"');
+		await s.commands.junior!.handler("models zzz", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain('No model matches "zzz"');
+	});
+	test("help, one model for all profiles, loose names and unknown models", async () => {
+		const s = await started();
+		await s.commands.junior!.handler("help", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("/junior model reader <model>");
+		await s.commands.junior!.handler("model p/m", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual(["junior: bulk-reader uses p/m\ncode-writer uses p/m", "info"]);
+		expect(s.ctx.status.junior).toBe("junior: p/m");
+		await s.commands.junior!.handler("model writer none", s.ctx);
+		expect(s.ctx.status.junior).toBe("junior: p/m");
+		await s.commands.junior!.handler("model reader zzz-nothing", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual([expect.stringContaining("junior: "), "warning"]);
+		await s.commands.junior!.handler("status", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("reader (bulk-reader): p/m");
+		expect(s.ctx.notes.at(-1)![0]).toContain("writer (code-writer): none");
 	});
 	test("test asks the worker and reports speed, cost or the failure", async () => {
 		const s = await started(undefined, fakeRegistry({ text: "ok", usd: 0.002 }), withWorker);

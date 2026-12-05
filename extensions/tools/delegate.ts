@@ -19,7 +19,19 @@ export interface Env {
 	record(s: Omit<Saving, "ts">): void;
 	/** Called when a delegation fails (counted in the status). */
 	failed(): void;
+	/** Called while a worker runs, with what it is doing; the returned function says it is done. Shows "junior is working" in the UI. */
+	working?(what: string, model: string): () => void;
 	home?: string;
+}
+
+/** Run a worker call and tell the UI while it is in flight. */
+async function withWorking<T>(env: Env, what: string, model: string, run: () => Promise<T>): Promise<T> {
+	const done = env.working?.(what, model);
+	try {
+		return await run();
+	} finally {
+		done?.();
+	}
 }
 
 const OFF = "junior: off (/junior on enables it).";
@@ -100,7 +112,7 @@ export async function bulkRead(env: Env, p: { files: string[]; question: string;
 	if (chars + p.question.length > env.config.maxInputChars) {
 		throw new Error(`junior: ${chars} characters is over maxInputChars=${env.config.maxInputChars}: split the files over several calls, or ask a narrower question`);
 	}
-	const r = await runWorker(env.registry, profile, `${wrap(files, "file", true)}\n<question>\n${p.question}\n</question>`, env.signal);
+	const r = await withWorking(env, `reading ${files.length} file${files.length === 1 ? "" : "s"}`, profile.model, () => runWorker(env.registry, profile, `${wrap(files, "file", true)}\n<question>\n${p.question}\n</question>`, env.signal));
 	if (!r.ok) {
 		env.failed();
 		throw new Error(`junior: ${r.error}. ${FALLBACK}`);
@@ -124,7 +136,7 @@ export async function codeWrite(env: Env, p: { spec: string; reference: string[]
 	const { files, chars } = await loadFiles(env, p.reference, "reference");
 	if (chars + p.spec.length > env.config.maxInputChars) throw new Error(`junior: references are over maxInputChars=${env.config.maxInputChars}: use fewer or smaller references`);
 	const rel = display(env.cwd, out);
-	const r = await runWorker(env.registry, profile, `<spec>\n${p.spec}\n</spec>\n${wrap(files, "reference")}\n<output_path>${rel}</output_path>`, env.signal);
+	const r = await withWorking(env, `writing ${rel}`, profile.model, () => runWorker(env.registry, profile, `<spec>\n${p.spec}\n</spec>\n${wrap(files, "reference")}\n<output_path>${rel}</output_path>`, env.signal));
 	if (!r.ok) {
 		env.failed();
 		throw new Error(`junior: ${r.error}. Write the file yourself.`);

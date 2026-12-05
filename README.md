@@ -77,13 +77,18 @@ Where the project file sets a value it wins, and a command that changes that val
 
 ## Commands
 
-- `/junior`: status, profiles and savings
+- `/junior`: current reader and writer models, profiles and savings
 - `/junior [on|off]`: enable or disable
 - `/junior min <lines>`: lines above which a read goes to the worker
-- `/junior models`: models pi can reach
-- `/junior model <profile> <provider/id>`: choose a worker (`none` clears it)
+- `/junior models [filter]`: models pi can reach, current workers marked
+- `/junior help`: every command with examples
+- `/junior model [reader|writer] <model>`: choose a worker. Loose names work (`haiku`), and with no profile it sets both. `none` clears it
 - `/junior test [bulk-reader|code-writer]`: check that a worker answers, and how fast
 - `/junior allow <path>`: allow one full read of `<path>` this session
+
+## Seeing it work
+
+While a worker runs, the footer shows a spinner, what it does, the model and the elapsed time (`junior ⠹ reading 3 files · ollama/qwen3.8:latest · 4s`), and the tool call itself streams `junior: reading 3 files with …`. Afterwards the footer shows the reader (and the writer when it differs) and the tokens saved.
 
 ## Savings
 
