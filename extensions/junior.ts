@@ -70,7 +70,7 @@ export default function (pi: ExtensionAPI) {
 	const paintBusy = (ctx: Ui) => {
 		const jobs = [...busy.values()];
 		const first = jobs[0];
-		if (!first) return;
+		if (!first || !config.showStatus) return;
 		ctx.ui.setStatus("junior", busyText(first.what, first.model, Date.now() - first.since, frame++, jobs.length - 1));
 	};
 	const working = (ctx: Ui, onUpdate?: (u: any) => void) => (what: string, model: string) => {
@@ -143,7 +143,7 @@ export default function (pi: ExtensionAPI) {
 			if (!reason) return undefined;
 			stats.redirects++;
 			const shown = /^"([^"]+)"/.exec(reason)?.[1] ?? (/"([^"]+)" \(\d+ lines\) would pass/.exec(reason)?.[1] ?? "a file");
-			if (ctx.hasUI) {
+			if (ctx.hasUI && config.showStatus) {
 				ctx.ui.notify(`junior: ${shown} is too big to read whole here, so the agent was sent to bulk_read (${config.profiles[READER]?.model})`, "info");
 				showStatus(ctx);
 			}
@@ -339,6 +339,14 @@ export default function (pi: ExtensionAPI) {
 					await persist();
 					const note = targets.some((n) => !DEFAULT_CONFIG.profiles[n]) ? " (custom profiles you added are removed)" : "";
 					ctx.ui.notify(`junior: reset ${cmd.profile === undefined ? "all settings and profiles" : targets.join(", ")} to the built-in values${note}. Choose workers again with /junior model.`, "info");
+					return;
+				}
+				case "quiet": {
+					user.showStatus = cmd.on === undefined ? !user.showStatus : !cmd.on;
+					relayer();
+					await persist();
+					showStatus(ctx);
+					ctx.ui.notify(config.showStatus ? "junior: footer, spinner and notices on" : "junior: quiet. Footer, spinner and redirect notices are hidden (/junior quiet off brings them back)", "info");
 					return;
 				}
 				case "check": {

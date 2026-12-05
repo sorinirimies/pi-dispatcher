@@ -11,6 +11,7 @@ export type Command =
 	| { kind: "model"; profile: string; model: string; fallback?: boolean }
 	| { kind: "reset"; profile?: string }
 	| { kind: "savings" }
+	| { kind: "quiet"; on: boolean }
 	| { kind: "check"; command: string }
 	| { kind: "profile"; action: "add" | "remove"; name: string; profileKind?: "read" | "write"; model?: string }
 	| { kind: "set"; profile: string; field: SettingField; value: string | number }
@@ -35,7 +36,7 @@ export function parseSetting(field: SettingField, raw: string): { ok: true; valu
 	return { ok: true, value: field === "temperature" ? n : field === "timeoutMs" ? Math.round(n * 1000) : Math.round(n) };
 }
 
-export const USAGE = "Usage: /junior [status] · on · off · min <lines> · models [filter] · model [profile] <provider/id|none> · reasoning [profile] <level> · set [profile] <field> <value> · fallback [profile] <model|none> · reset [profile] · check <command|none> · savings · profile add|remove <name> [read|write] · test [profile|all] · allow <path> · help";
+export const USAGE = "Usage: /junior [status] · on · off · min <lines> · models [filter] · model [profile] <provider/id|none> · reasoning [profile] <level> · set [profile] <field> <value> · fallback [profile] <model|none> · reset [profile] · quiet [on|off] · check <command|none> · savings · profile add|remove <name> [read|write] · test [profile|all] · allow <path> · help";
 
 /** Profile argument meaning "every profile" (`/junior model <provider/id>`). */
 export const ALL_PROFILES = "*";
@@ -51,6 +52,7 @@ export const HELP = [
 	"/junior set [profile] <field> <v> field: reasoning, temperature, tokens, timeout (seconds)",
 	"/junior fallback [reader|writer] <model|none>   second model tried once when the first fails or times out",
 	"/junior reset [profile]           restore built-in settings of one profile (or all) and clear your overrides",
+	"/junior quiet [on|off]            silent mode: hide the footer, the working spinner and redirect notices (toggles with no argument)",
 	"/junior check <command|none>      run after code_write, e.g. bunx tsc --noEmit or prettier --check {file}; one retry on failure",
 	"/junior savings                   tokens kept out of context by model, kind and day, with worker cost",
 	"/junior profile add <name> [read|write]   new profile (e.g. docs) that copies reader/writer; remove <name> deletes it",
@@ -113,6 +115,12 @@ export function parseCommand(args: string | undefined): Command {
 		}
 		case "reset":
 			return rest.length <= 1 ? { kind: "reset", profile: rest[0] } : { kind: "invalid", message: "Usage: /junior reset [profile]" };
+		case "quiet":
+		case "silent": {
+			const a = rest[0]?.toLowerCase();
+			if (rest.length > 1 || (a !== undefined && a !== "on" && a !== "off")) return { kind: "invalid", message: "Usage: /junior quiet [on|off]" };
+			return { kind: "quiet", on: a === "on" ? true : a === "off" ? false : (undefined as unknown as boolean) };
+		}
 		case "check":
 			return rest.length > 0 ? { kind: "check", command: rest.join(" ").toLowerCase() === "none" ? "" : rest.join(" ") } : { kind: "invalid", message: "Usage: /junior check <command|none>   ({file} becomes the written path)" };
 		case "savings":
@@ -181,6 +189,7 @@ const TOP_LEVEL: CompletionItem[] = [
 	{ value: "set ", label: "set", description: "Set reasoning, temperature, tokens or timeout of a profile" },
 	{ value: "fallback ", label: "fallback", description: "Second model tried when the worker fails: /junior fallback [reader|writer] <model>" },
 	{ value: "reset", label: "reset", description: "Restore the built-in settings of a profile (or all)" },
+	{ value: "quiet", label: "quiet", description: "Silent mode: hide the footer, spinner and notices (quiet off shows them)" },
 	{ value: "check ", label: "check", description: "Command run after code_write; the worker gets one retry on failure" },
 	{ value: "savings", label: "savings", description: "Savings by model, kind and day" },
 	{ value: "profile ", label: "profile", description: "Add or remove a profile: /junior profile add <name> [read|write]" },

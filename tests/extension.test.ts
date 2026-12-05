@@ -331,6 +331,24 @@ describe("/junior command", () => {
 		await s.hooks.agent_start!({}, s.ctx);
 		expect(await read("b.ts")).toBeUndefined();
 	});
+	test("quiet hides the footer and spinner; quiet off brings them back", async () => {
+		const s = await started(undefined, undefined, withWorker);
+		await s.commands.junior!.handler("quiet on", s.ctx);
+		expect(s.ctx.status.junior).toBe("");
+		expect(JSON.parse(readFileSync(configPath(), "utf8")).showStatus).toBe(false);
+		const seen: string[] = [];
+		const set = s.ctx.ui.setStatus;
+		s.ctx.ui.setStatus = (k: string, t: string) => (seen.push(t), set(k, t));
+		await Bun.write(join(s.cwd, "a.ts"), "x\n".repeat(300));
+		await s.tools.bulk_read!.execute("1", { files: ["a.ts"], question: "q?" }, undefined, undefined, s.ctx);
+		expect(seen.every((t) => t === "")).toBe(true);
+		await s.commands.junior!.handler("quiet", s.ctx);
+		expect(s.ctx.status.junior).toMatch(/^junior: p\/m/);
+		await s.commands.junior!.handler("quiet off", s.ctx);
+		expect(s.ctx.status.junior).toMatch(/^junior: p\/m/);
+		await s.commands.junior!.handler("quiet x", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("Usage");
+	});
 	test("check sets and clears the write check", async () => {
 		const s = await started();
 		await s.commands.junior!.handler("check bunx tsc --noEmit", s.ctx);

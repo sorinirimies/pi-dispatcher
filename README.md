@@ -85,6 +85,7 @@ Where the project file sets a value it wins, and a command that changes that val
 - `/junior set [profile] <reasoning|temperature|tokens|timeout> <value>`: any profile setting without editing the JSON (timeout in seconds)
 - `/junior fallback [reader|writer] <model|none>`: a second model tried once when the first fails or times out
 - `/junior reset [profile]`: back to the built-in values (no profile: every setting and profile)
+- `/junior quiet [on|off]`: silent mode: hides the footer, the working spinner and redirect notices (`showStatus: false` in the config); no argument toggles
 - `/junior check <command|none>`: a check run after every `code_write` (`bunx tsc --noEmit`, `prettier --check {file}`); on failure the worker gets one retry with the errors
 - `/junior savings`: tokens kept out of context by model, kind and day, with worker cost
 - `/junior profile add <name> [read|write]`: a new profile (copies reader or writer); `/junior profile remove <name>`
