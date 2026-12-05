@@ -3,6 +3,22 @@
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by
 [git-cliff](https://git-cliff.org). Do not edit by hand.
 
+## [0.1.6](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.6) — 2026-12-05
+
+
+### ✨ Features
+
+- /junior quiet silent mode ([`feeff57`](https://github.com/sorinirimies/pi-junior/commit/feeff5771076637f866914b7fe7ba22f3eae6f29))
+
+### 🐛 Fixes
+
+- Glob on Windows paths; skip POSIX-shell tests on Windows ([`f0362a3`](https://github.com/sorinirimies/pi-junior/commit/f0362a348e69d52f08e4d6b13b65aed07e9122d2))
+- Remove files from another project that were swept into the last commit ([`dc1a58b`](https://github.com/sorinirimies/pi-junior/commit/dc1a58b80f4e6de3b6b51eba4ab411af22388275))
+
+### 🧪 Tests
+
+- Windows path separators in glob tests ([`32dd144`](https://github.com/sorinirimies/pi-junior/commit/32dd14459b7c7396f64fdc732ea404486c1ea742))
+- Portable check commands (node -e) so Windows runs them too ([`288613c`](https://github.com/sorinirimies/pi-junior/commit/288613c4b332317817a2cd3793304a3f505009b3))
 ## [0.1.5](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.5) — 2026-12-05
 
 
