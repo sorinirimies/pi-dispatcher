@@ -3,13 +3,18 @@
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by
 [git-cliff](https://git-cliff.org). Do not edit by hand.
 
-## [0.1.2](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.2) — 2026-12-05
+## [0.1.3](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.3) — 2026-12-05
 
 
 ### 🔧 Build & CI
 
 - Codeberg is a mirror only; drop the Forgejo workflows ([`64a4593`](https://github.com/sorinirimies/pi-junior/commit/64a4593b08eafbde18b9d00e8e214db04f8fd150))
 - Run macOS nightly in macos.yml, not on every push ([`8a32477`](https://github.com/sorinirimies/pi-junior/commit/8a32477efedad9f5b7e2e5e3bb338477bc9158ea))
+- **deps:** Bump taiki-e/install-action from 2.87.32 to 2.90.12 (#2) ([`ad4a0c9`](https://github.com/sorinirimies/pi-junior/commit/ad4a0c9fbed3fd822aaaebb9eab249b45b93dd43))
+
+### 🧹 Chores
+
+- Nightly dev-tooling lockfile update 2026-12-05 (not released) ([`5fe6a50`](https://github.com/sorinirimies/pi-junior/commit/5fe6a5000ad44aa62fc8a0f645d6443e7cb96243))
 ## [0.1.1](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.1) — 2026-12-04
 
 
