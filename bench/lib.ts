@@ -163,12 +163,7 @@ export async function benchFeatures(registry: Registry, fx: Fixture, model: stri
 
 	const env = (cache?: Map<string, string>): { e: Env; sent: () => number } => {
 		let sent = 0;
-		const wrapped: Registry = {
-			find: (p, i) => registry.find(p, i),
-			hasConfiguredAuth: (m) => registry.hasConfiguredAuth(m),
-			getAvailable: () => registry.getAvailable(),
-			streamSimple: (m: any, c: any, o: any) => ((sent += c.messages[0].content.length), registry.streamSimple(m, c, o)),
-		};
+		const wrapped: Registry = Object.assign(Object.create(registry), { streamSimple: (m: any, c: any, o: any) => ((sent += c.messages[0].content.length), registry.streamSimple(m, c, o)) });
 		return { e: { cwd: fx.dir, config, registry: wrapped, cache, record() {}, failed() {} }, sent: () => sent };
 	};
 	const whole = env();

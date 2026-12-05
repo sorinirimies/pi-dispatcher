@@ -75,6 +75,7 @@ describe("glob", () => {
 describe("runCheck", () => {
 	test("pass, fail with output, quoting, timeout, spawn problem", async () => {
 		const cwd = tmp();
+		expect((await runCheck("echo err >&2", "a", cwd)).output).toBe("err");
 		expect(await runCheck("true", "a.ts", cwd)).toEqual({ ok: true, output: "" });
 		const bad = await runCheck("echo boom {file}; exit 3", "it's.ts", cwd);
 		expect(bad).toEqual({ ok: false, output: "boom it's.ts" });
