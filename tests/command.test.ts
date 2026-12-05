@@ -108,9 +108,9 @@ describe("set and reasoning", () => {
 describe("completions", () => {
 	test("top level words, with a label for every item", () => {
 		expect(completions("of")!.map((c) => c.value)).toEqual(["off"]);
-		expect(completions("")!.length).toBe(11);
+		expect(completions("")!.length).toBe(15);
 		expect(completions("zzz")).toBeNull();
-		expect(completions(undefined as any)!.length).toBe(11);
+		expect(completions(undefined as any)!.length).toBe(15);
 		for (const c of completions("")!) expect(c.label).toBeTruthy();
 	});
 

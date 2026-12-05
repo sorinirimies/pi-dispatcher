@@ -27,7 +27,7 @@ const withWorker = { minLines: 20, profiles: { [READER]: { model: "p/m" }, "code
 describe("registration", () => {
 	test("registers the session and tool hooks, two tools and the command", () => {
 		const { hooks, commands, tools } = load();
-		expect(Object.keys(hooks).sort()).toEqual(["session_start", "tool_call"]);
+		expect(Object.keys(hooks).sort()).toEqual(["agent_start", "session_start", "tool_call"]);
 		expect(Object.keys(tools).sort()).toEqual(["bulk_read", "code_write"]);
 		expect(Object.keys(commands)).toEqual(["junior"]);
 	});
@@ -74,7 +74,7 @@ describe("tool_call hook", () => {
 		const r = await hooks.tool_call!({ toolName: "read", input: { path: "big.ts" } }, ctx);
 		expect(r.block).toBe(true);
 		expect(r.reason).toContain("bulk_read");
-		expect(ctx.notes.at(-1)![0]).toContain("redirected");
+		expect(ctx.notes.at(-1)![0]).toContain("bulk_read");
 		expect(await hooks.tool_call!({ toolName: "read", input: { path: "big.ts", limit: 10 } }, ctx)).toBeUndefined();
 		expect((await hooks.tool_call!({ toolName: "bash", input: { command: "cat big.ts" } }, ctx)).block).toBe(true);
 		const quiet = { ...ctx, hasUI: false };
@@ -281,6 +281,63 @@ describe("/junior command", () => {
 		expect(s.ctx.notes.at(-1)).toEqual([expect.stringContaining("overrides it"), "warning"]);
 		await s.commands.junior!.handler("set mine temp 1", s.ctx);
 		expect(s.ctx.notes.at(-1)).toEqual([expect.stringContaining("defined by this project"), "warning"]);
+	});
+	test("fallback, reset, profile add/remove, savings and test all", async () => {
+		const s = await started(undefined, undefined, withWorker);
+		await s.commands.junior!.handler("fallback reader p/other", s.ctx);
+		expect(s.ctx.notes.at(-1)).toEqual(["junior: bulk-reader falls back to p/other", "info"]);
+		expect(JSON.parse(readFileSync(configPath(), "utf8")).profiles[READER].fallback).toBe("p/other");
+		await s.commands.junior!.handler("fallback reader none", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("has no fallback");
+		await s.commands.junior!.handler("fallback nope p/m", s.ctx);
+		expect(s.ctx.notes.at(-1)![1]).toBe("warning");
+		await s.commands.junior!.handler("profile add docs read", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("profile docs (read) added");
+		expect(JSON.parse(readFileSync(configPath(), "utf8")).profiles.docs.kind).toBe("read");
+		await s.commands.junior!.handler("profile add docs", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("exists already");
+		await s.commands.junior!.handler("profile add writer-x", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("(write)");
+		await s.commands.junior!.handler("test all", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("docs (p/m)");
+		await s.commands.junior!.handler("profile remove docs", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("removed");
+		await s.commands.junior!.handler("profile remove docs", s.ctx);
+		expect(s.ctx.notes.at(-1)![1]).toBe("warning");
+		await s.commands.junior!.handler("profile remove bulk-reader", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("built in");
+		await s.commands.junior!.handler("savings", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("no delegations");
+		await s.commands.junior!.handler("reset reader", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("reset bulk-reader");
+		expect(s.ctx.status.junior).toBe("junior: no worker · writer p/m");
+		await s.commands.junior!.handler("reset nope", s.ctx);
+		expect(s.ctx.notes.at(-1)![1]).toBe("warning");
+		await s.commands.junior!.handler("min 900", s.ctx);
+		await s.commands.junior!.handler("reset", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("all settings and profiles");
+		expect(JSON.parse(readFileSync(configPath(), "utf8")).minLines).toBeUndefined();
+		const none = await started();
+		await none.commands.junior!.handler("test all", none.ctx);
+		expect(none.ctx.notes.at(-1)![1]).toBe("warning");
+	});
+	test("the per-prompt read budget resets when a new prompt starts", async () => {
+		const cwd = tmp();
+		const s = await started(cwd, undefined, { ...withWorker, turnBudgetLines: 100, minLines: 90 });
+		for (const n of ["a", "b"]) await Bun.write(join(cwd, `${n}.ts`), "x\n".repeat(60));
+		const read = (p: string) => s.hooks.tool_call!({ toolName: "read", input: { path: p } }, s.ctx);
+		expect(await read("a.ts")).toBeUndefined();
+		expect(await read("b.ts")).toMatchObject({ block: true });
+		await s.hooks.agent_start!({}, s.ctx);
+		expect(await read("b.ts")).toBeUndefined();
+	});
+	test("models shows prices; the redirect notice names the file and counts", async () => {
+		const reg = fakeRegistry();
+		reg.getAvailable = () => [{ provider: "p", id: "m", cost: { input: 0.8 } } as any, { provider: "p", id: "other", cost: { input: 0 } } as any];
+		const s = await started(undefined, reg, withWorker);
+		await s.commands.junior!.handler("models", s.ctx);
+		expect(s.ctx.notes.at(-1)![0]).toContain("p/m · $0.8/M in   ← bulk-reader");
+		expect(s.ctx.notes.at(-1)![0]).toContain("p/other · free");
 	});
 	test("test asks the worker and reports speed, cost or the failure", async () => {
 		const s = await started(undefined, fakeRegistry({ text: "ok", usd: 0.002 }), withWorker);

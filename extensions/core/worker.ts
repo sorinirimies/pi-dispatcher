@@ -53,3 +53,12 @@ export async function runWorker(registry: Registry, profile: Profile, user: stri
 		signal?.removeEventListener("abort", onAbort);
 	}
 }
+
+/** runWorker, then once more with the profile's fallback model when the first fails (not when the user cancelled). */
+export async function runWithFallback(registry: Registry, profile: Profile, user: string, signal?: AbortSignal): Promise<WorkerResult & { fellBackFrom?: string }> {
+	const first = await runWorker(registry, profile, user, signal);
+	if (first.ok || !profile.fallback || profile.fallback === profile.model || signal?.aborted) return first;
+	const second = await runWorker(registry, { ...profile, model: profile.fallback, fallback: "" }, user, signal);
+	if (second.ok) return { ...second, fellBackFrom: profile.model };
+	return { ok: false, error: `${first.error}; fallback: ${second.error}` };
+}

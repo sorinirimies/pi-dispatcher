@@ -26,6 +26,8 @@ export interface Profile {
 	reasoning: Reasoning;
 	maxTokens: number;
 	timeoutMs: number;
+	/** `provider/id` tried once when the model above fails or times out; "" means no fallback. */
+	fallback: string;
 	instructions: string;
 }
 
@@ -35,6 +37,10 @@ export interface Config {
 	showStatus: boolean;
 	/** `read` of a text file longer than this (without offset/limit) is redirected to the worker. */
 	minLines: number;
+	/** ...or a file larger than this many bytes (minified JSON/JS has few, very long lines). */
+	minBytes: number;
+	/** Whole-file reads allowed per prompt, in lines, summed over files that each pass minLines. Past it, bulk_read. */
+	turnBudgetLines: number;
 	/** Most characters sent to a worker in one call (files plus question). */
 	maxInputChars: number;
 	maxFiles: number;
@@ -54,14 +60,16 @@ export const DEFAULT_CONFIG: Config = {
 	enabled: true,
 	showStatus: true,
 	minLines: 350,
+	minBytes: 40_000,
+	turnBudgetLines: 900,
 	maxInputChars: 400_000,
 	maxFiles: 20,
 	logSavings: true,
 	refuse: ["\\b(root cause|race condition|deadlock|thread[- ]?safe\\w*|vulnerabilit\\w*)\\b", "\\bwhy\\b[^.?!]{0,80}\\b(fail|crash|break|hang|leak)\\w*"],
 	deny: [],
 	profiles: {
-		[READER]: { kind: "read", model: "", temperature: 0.2, reasoning: "minimal", maxTokens: 4000, timeoutMs: 30_000, instructions: READER_INSTRUCTIONS },
-		[WRITER]: { kind: "write", model: "", temperature: 0.2, reasoning: "minimal", maxTokens: 8000, timeoutMs: 30_000, instructions: WRITER_INSTRUCTIONS },
+		[READER]: { kind: "read", model: "", temperature: 0.2, reasoning: "minimal", maxTokens: 4000, timeoutMs: 30_000, fallback: "", instructions: READER_INSTRUCTIONS },
+		[WRITER]: { kind: "write", model: "", temperature: 0.2, reasoning: "minimal", maxTokens: 8000, timeoutMs: 30_000, fallback: "", instructions: WRITER_INSTRUCTIONS },
 	},
 };
 
@@ -98,7 +106,7 @@ function sanitizeProfile(raw: unknown, base: Profile | undefined): Profile | und
 	if (!isRecord(raw)) return base;
 	const kind = raw.kind === "read" || raw.kind === "write" ? raw.kind : base?.kind;
 	if (!kind) return undefined; // a new profile must say what it is
-	const b: Profile = base ?? { kind, model: "", temperature: 0.2, reasoning: "minimal", maxTokens: 4000, timeoutMs: 30_000, instructions: kind === "read" ? READER_INSTRUCTIONS : WRITER_INSTRUCTIONS };
+	const b: Profile = base ?? { kind, model: "", temperature: 0.2, reasoning: "minimal", maxTokens: 4000, timeoutMs: 30_000, fallback: "", instructions: kind === "read" ? READER_INSTRUCTIONS : WRITER_INSTRUCTIONS };
 	return {
 		kind,
 		model: raw.model === "" || isModelRef(raw.model) ? (raw.model as string) : b.model,
@@ -106,6 +114,7 @@ function sanitizeProfile(raw: unknown, base: Profile | undefined): Profile | und
 		reasoning: (REASONING_LEVELS as readonly unknown[]).includes(raw.reasoning) ? (raw.reasoning as Reasoning) : b.reasoning,
 		maxTokens: clampInt(raw.maxTokens, 256, 64_000, b.maxTokens),
 		timeoutMs: clampInt(raw.timeoutMs, 1000, 600_000, b.timeoutMs),
+		fallback: raw.fallback === "" || isModelRef(raw.fallback) ? (raw.fallback as string) : b.fallback,
 		instructions: typeof raw.instructions === "string" && raw.instructions.trim() ? raw.instructions : b.instructions,
 	};
 }
@@ -126,6 +135,8 @@ export function sanitizeConfig(raw: unknown, base: Config = DEFAULT_CONFIG): Con
 		enabled: typeof r.enabled === "boolean" ? r.enabled : base.enabled,
 		showStatus: typeof r.showStatus === "boolean" ? r.showStatus : base.showStatus,
 		minLines: clampInt(r.minLines, 20, 100_000, base.minLines),
+		minBytes: clampInt(r.minBytes, 1000, 50_000_000, base.minBytes),
+		turnBudgetLines: clampInt(r.turnBudgetLines, 50, 1_000_000, base.turnBudgetLines),
 		maxInputChars: clampInt(r.maxInputChars, 1000, 5_000_000, base.maxInputChars),
 		maxFiles: clampInt(r.maxFiles, 1, 100, base.maxFiles),
 		logSavings: typeof r.logSavings === "boolean" ? r.logSavings : base.logSavings,
@@ -185,7 +196,7 @@ export async function readLayers(cwd: string, userPath = configPath()): Promise<
  */
 export function compactConfig(config: Config, base: Config = DEFAULT_CONFIG): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
-	for (const key of ["enabled", "showStatus", "minLines", "maxInputChars", "maxFiles", "logSavings", "refuse", "deny"] as const) {
+	for (const key of ["enabled", "showStatus", "minLines", "minBytes", "turnBudgetLines", "maxInputChars", "maxFiles", "logSavings", "refuse", "deny"] as const) {
 		if (JSON.stringify(config[key]) !== JSON.stringify(base[key])) out[key] = config[key];
 	}
 	const profiles: Record<string, unknown> = {};

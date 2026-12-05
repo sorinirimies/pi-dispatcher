@@ -83,6 +83,11 @@ Where the project file sets a value it wins, and a command that changes that val
 - `/junior models [filter]`: models pi can reach, current workers marked
 - `/junior reasoning [reader|writer] <off|minimal|low|medium|high>`: thinking level of a worker (no profile sets both)
 - `/junior set [profile] <reasoning|temperature|tokens|timeout> <value>`: any profile setting without editing the JSON (timeout in seconds)
+- `/junior fallback [reader|writer] <model|none>`: a second model tried once when the first fails or times out
+- `/junior reset [profile]`: back to the built-in values (no profile: every setting and profile)
+- `/junior savings`: tokens kept out of context by model, kind and day, with worker cost
+- `/junior profile add <name> [read|write]`: a new profile (copies reader or writer); `/junior profile remove <name>`
+- `/junior test [profile|all]`: time one worker, or all of them
 - `/junior help`: every command with examples
 - `/junior model [reader|writer] <model>`: choose a worker. Loose names work (`haiku`), and with no profile it sets both. `none` clears it
 - `/junior test [bulk-reader|code-writer]`: check that a worker answers, and how fast
@@ -91,6 +96,14 @@ Where the project file sets a value it wins, and a command that changes that val
 ## Seeing it work
 
 While a worker runs, the footer shows a spinner, what it does, the model and the elapsed time (`junior ⠹ reading 3 files · ollama/qwen3.8:latest · 4s`), and the tool call itself streams `junior: reading 3 files with …`. Afterwards the footer shows the reader (and the writer when it differs) and the tokens saved.
+
+## Guard limits
+
+Full reads are redirected to `bulk_read` when a file passes `minLines` (350) **or** `minBytes` (40 000, for minified files), and when the whole-file reads of one prompt add up past `turnBudgetLines` (900): five 300-line files are as costly as one 1500-line file. A slice with `offset`/`limit` is never counted.
+
+## Cheaper reads
+
+`bulk_read` takes `path:100-200` to send only those lines, and `grep` (a regex, with `context` lines, default 5) to send only the matching parts. Line numbers stay those of the file. The same files and question asked twice in a session are answered from a cache without a worker call. Set a `fallback` model per profile in the config (or `/junior fallback`) to retry once when the worker fails.
 
 ## Savings
 

@@ -9,10 +9,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ALL_PROFILES, completions, HELP, matchModel, parseCommand, resolveProfile } from "./command/parse.ts";
-import { type Config, DEFAULT_CONFIG, READER, WRITER, readLayers, saveConfig, sanitizeConfig } from "./core/config.ts";
-import { checkToolCall } from "./core/guard.ts";
+import { type Config, configPath, DEFAULT_CONFIG, READER, WRITER, readLayers, saveConfig, sanitizeConfig } from "./core/config.ts";
+import { type Budget, checkToolCall } from "./core/guard.ts";
 import { resolvePath } from "./core/paths.ts";
-import { appendSaving, emptyStats, formatUsd, readSavings, summarize } from "./core/savings.ts";
+import { appendSaving, emptyStats, formatUsd, readSavings, savingsLogPath, savingsReport, summarize } from "./core/savings.ts";
 import { compactNum } from "./core/text.ts";
 import { resolveModel, runWorker, type WorkerResult } from "./core/worker.ts";
 import { bulkRead, codeWrite, type Env } from "./tools/delegate.ts";
@@ -55,6 +55,7 @@ export default function (pi: ExtensionAPI) {
 	let cwd = process.cwd();
 	const stats = emptyStats();
 	const allowed = new Set<string>();
+	const budget: Budget = { lines: 0, files: [] };
 	let modelIds: string[] = [];
 
 	const showStatus = (ctx: Ui) => {
@@ -89,7 +90,10 @@ export default function (pi: ExtensionAPI) {
 		};
 	};
 
+	const cache = new Map<string, string>();
 	const envOf = (ctx: any, signal?: AbortSignal, onUpdate?: (u: any) => void): Env => ({
+		cache,
+		fellBack: (from, to) => ctx.hasUI && ctx.ui.notify(`junior: ${from} failed, ${to} answered instead`, "warning"),
 		working: working(ctx, onUpdate),
 		cwd: ctx.cwd ?? cwd,
 		config,
@@ -107,6 +111,11 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
+	pi.on("agent_start", async () => {
+		budget.lines = 0;
+		budget.files = [];
+	});
+
 	pi.on("session_start", async (_event, ctx) => {
 		cwd = ctx.cwd ?? cwd;
 		const layers = await readLayers(cwd);
@@ -114,6 +123,7 @@ export default function (pi: ExtensionAPI) {
 		config = layers.effective;
 		projectRaw = layers.projectRaw;
 		allowed.clear();
+		cache.clear();
 		modelIds = ((ctx.modelRegistry?.getAvailable?.() ?? []) as { provider: string; id: string }[]).map((m) => `${m.provider}/${m.id}`);
 		for (const p of layers.problems) ctx.ui.notify(`junior: ${p}; using the defaults for it`, "warning");
 		if (config.enabled && !config.profiles[READER]?.model) ctx.ui.notify("junior: no worker model chosen yet. See /junior models, then /junior model bulk-reader <provider/id>", "info");
@@ -129,9 +139,14 @@ export default function (pi: ExtensionAPI) {
 			if (!config.enabled) return undefined;
 			if (!pi.getActiveTools().includes("bulk_read")) return undefined;
 			if ("error" in resolveModel(ctx.modelRegistry, config.profiles[READER]!)) return undefined;
-			const reason = await checkToolCall(event.toolName, event.input as Record<string, unknown>, ctx.cwd ?? cwd, config, allowed);
+			const reason = await checkToolCall(event.toolName, event.input as Record<string, unknown>, ctx.cwd ?? cwd, config, allowed, undefined, budget);
 			if (!reason) return undefined;
-			if (ctx.hasUI) ctx.ui.notify("junior: redirected a full read to bulk_read", "info");
+			stats.redirects++;
+			const shown = /^"([^"]+)"/.exec(reason)?.[1] ?? (/"([^"]+)" \(\d+ lines\) would pass/.exec(reason)?.[1] ?? "a file");
+			if (ctx.hasUI) {
+				ctx.ui.notify(`junior: ${shown} is too big to read whole here, so the agent was sent to bulk_read (${config.profiles[READER]?.model})`, "info");
+				showStatus(ctx);
+			}
 			return { block: true as const, reason };
 		} catch {
 			return undefined;
@@ -144,8 +159,10 @@ export default function (pi: ExtensionAPI) {
 		description:
 			"Have a cheaper worker model read one or more files and answer one question about them; only the answer comes back, the files never enter your context. Use for understanding large files or several files. Not for debugging or design questions. Before editing, read the range it cites with read offset/limit.",
 		parameters: Type.Object({
-			files: Type.Array(Type.String(), { description: "Paths of the files to read", minItems: 1 }),
+			files: Type.Array(Type.String(), { description: "Paths to read; path:10-200 reads only those lines", minItems: 1 }),
 			question: Type.String({ description: "One precise question about the files" }),
+			grep: Type.Optional(Type.String({ description: "Regex: send only matching lines plus context (cheaper)" })),
+			context: Type.Optional(Type.Number({ description: "Lines of context around grep matches (default 5)" })),
 			profile: Type.Optional(Type.String({ description: "Worker profile (default bulk-reader)" })),
 		}),
 		async execute(_id, params, signal, onUpdate, ctx) {
@@ -223,12 +240,14 @@ export default function (pi: ExtensionAPI) {
 					ctx.ui.notify(HELP, "info");
 					return;
 				case "models": {
-					const all = (ctx.modelRegistry.getAvailable() as { provider: string; id: string }[]).map((m) => `${m.provider}/${m.id}`);
+					const avail = ctx.modelRegistry.getAvailable() as { provider: string; id: string; cost?: { input?: number; output?: number } }[];
+					const all = avail.map((m) => `${m.provider}/${m.id}`);
 					modelIds = all;
+					const price = new Map(avail.map((m) => [`${m.provider}/${m.id}`, m.cost && typeof m.cost.input === "number" ? (m.cost.input === 0 ? " · free" : ` · $${m.cost.input}/M in`) : ""]));
 					const f = cmd.filter?.toLowerCase();
 					const ids = f ? all.filter((id) => id.toLowerCase().includes(f)) : all;
 					const used = (id: string) => Object.entries(config.profiles).filter(([, p]) => p.model === id).map(([n]) => n);
-					const line = (id: string) => (used(id).length ? `${id}   ← ${used(id).join(", ")}` : id);
+					const line = (id: string) => `${id}${price.get(id) ?? ""}${used(id).length ? `   ← ${used(id).join(", ")}` : ""}`;
 					const now = `Current: reader ${config.profiles[READER]?.model || "none"} · writer ${config.profiles[WRITER]?.model || "none"}`;
 					ctx.ui.notify(ids.length ? `${now}\nModels you can choose (prefer a cheap, fast one)${f ? ` matching "${cmd.filter}"` : ""}:\n${ids.slice(0, 60).map(line).join("\n")}${ids.length > 60 ? `\n… and ${ids.length - 60} more (narrow with /junior models <filter>)` : ""}` : all.length ? `${now}\nNo model matches "${cmd.filter}".` : "No models with credentials configured.", "info");
 					return;
@@ -240,6 +259,7 @@ export default function (pi: ExtensionAPI) {
 						ctx.ui.notify(`junior: no profile "${cmd.profile}". Known: ${names.join(", ")} (aliases: reader, writer)`, "warning");
 						return;
 					}
+					const field = cmd.fallback ? "fallback" : "model";
 					let model = cmd.model;
 					if (model) {
 						const matched = matchModel(model, modelIds);
@@ -258,16 +278,16 @@ export default function (pi: ExtensionAPI) {
 							level = "warning";
 							continue;
 						}
-						p.model = model;
+						p[field] = model;
 					}
 					relayer();
 					await persist();
 					for (const name of targets) {
 						if (!user.profiles[name]) continue;
 						const e = config.profiles[name]!;
-						const overridden = e.model !== model;
-						const unusable = !overridden && e.model ? (resolveModel(ctx.modelRegistry, e) as { error?: string }).error : undefined;
-						const what = e.model ? `${name} uses ${e.model}` : `${name} has no worker; delegation for it is off`;
+						const overridden = e[field] !== model;
+						const unusable = !overridden && e[field] ? (resolveModel(ctx.modelRegistry, { ...e, model: e[field] }) as { error?: string }).error : undefined;
+						const what = cmd.fallback ? (e.fallback ? `${name} falls back to ${e.fallback}` : `${name} has no fallback`) : e.model ? `${name} uses ${e.model}` : `${name} has no worker; delegation for it is off`;
 						lines.push(`${what}${overridden ? OVERRIDDEN : unusable ? ` (warning: ${unusable})` : ""}`);
 						if (overridden || unusable) level = "warning";
 					}
@@ -302,7 +322,74 @@ export default function (pi: ExtensionAPI) {
 					ctx.ui.notify(`junior: ${lines.join("\n")}`, level);
 					return;
 				}
+				case "reset": {
+					const names = Object.keys(config.profiles);
+					const targets = cmd.profile === undefined ? names : [resolveProfile(cmd.profile, names) ?? ""];
+					if (!targets[0]) {
+						ctx.ui.notify(`junior: no profile "${cmd.profile}". Known: ${names.join(", ")} (aliases: reader, writer)`, "warning");
+						return;
+					}
+					for (const name of targets) delete user.profiles[name];
+					if (cmd.profile === undefined) {
+						// everything: settings too
+						for (const k of ["enabled", "showStatus", "minLines", "minBytes", "turnBudgetLines", "maxInputChars", "maxFiles", "logSavings", "refuse", "deny"] as const) (user as any)[k] = (DEFAULT_CONFIG as any)[k];
+					}
+					relayer();
+					await persist();
+					const note = targets.some((n) => !DEFAULT_CONFIG.profiles[n]) ? " (custom profiles you added are removed)" : "";
+					ctx.ui.notify(`junior: reset ${cmd.profile === undefined ? "all settings and profiles" : targets.join(", ")} to the built-in values${note}. Choose workers again with /junior model.`, "info");
+					return;
+				}
+				case "savings": {
+					const log = await readSavings(savingsLogPath(process.env.PI_CODING_AGENT_DIR));
+					ctx.ui.notify(savingsReport(log), "info");
+					return;
+				}
+				case "profile": {
+					if (cmd.action === "remove") {
+						if (!user.profiles[cmd.name] && !config.profiles[cmd.name]) {
+							ctx.ui.notify(`junior: no profile "${cmd.name}". Known: ${Object.keys(config.profiles).join(", ")}`, "warning");
+							return;
+						}
+						if (DEFAULT_CONFIG.profiles[cmd.name]) {
+							ctx.ui.notify(`junior: ${cmd.name} is built in and cannot be removed; /junior reset ${cmd.name} restores it`, "warning");
+							return;
+						}
+						delete user.profiles[cmd.name];
+						relayer();
+						await persist();
+						ctx.ui.notify(`junior: profile ${cmd.name} removed`, "info");
+						return;
+					}
+					if (config.profiles[cmd.name]) {
+						ctx.ui.notify(`junior: profile ${cmd.name} exists already`, "warning");
+						return;
+					}
+					const kind = cmd.profileKind ?? (/read|doc|review|sum/i.test(cmd.name) ? "read" : "write");
+					const from = config.profiles[kind === "read" ? READER : WRITER]!;
+					user.profiles[cmd.name] = { ...from };
+					relayer();
+					await persist();
+					ctx.ui.notify(`junior: profile ${cmd.name} (${kind}) added, copied from ${kind === "read" ? READER : WRITER}. Edit its instructions in ${configPath()}; use it with profile: "${cmd.name}" in bulk_read or code_write.`, "info");
+					return;
+				}
 				case "test": {
+					if (cmd.profile?.toLowerCase() === "all") {
+						const entries = Object.entries(config.profiles).filter(([, p]) => p.model);
+						if (!entries.length) {
+							ctx.ui.notify("junior: no worker model chosen. See /junior models", "warning");
+							return;
+						}
+						const rows = await Promise.all(
+							entries.map(async ([name, p]) => {
+								const t0 = Date.now();
+								const r = await runWorker(ctx.modelRegistry, p, "Reply with the single word: ok");
+								return testSummary(name, r, Date.now() - t0);
+							}),
+						);
+						ctx.ui.notify(rows.map((r) => r.text).join("\n"), rows.some((r) => r.level === "warning") ? "warning" : "info");
+						return;
+					}
 					const name = cmd.profile === undefined ? READER : (resolveProfile(cmd.profile, Object.keys(config.profiles)) ?? cmd.profile);
 					const p = config.profiles[name];
 					if (!p) {

@@ -145,9 +145,9 @@ describe("savings log", () => {
 	});
 	test("summary", () => {
 		expect(summarize(emptyStats())).toBe("no delegations yet");
-		expect(summarize({ calls: 2, tokens: 2500, failed: 0, usd: 0 })).toBe("2 delegations · ~2.5k tokens kept out of context");
-		expect(summarize({ calls: 1, tokens: 10, failed: 0, usd: 0.0031 })).toContain("workers cost $0.0031");
+		expect(summarize({ redirects: 0, calls: 2, tokens: 2500, failed: 0, usd: 0 })).toBe("2 delegations · ~2.5k tokens kept out of context");
+		expect(summarize({ redirects: 0, calls: 1, tokens: 10, failed: 0, usd: 0.0031 })).toContain("workers cost $0.0031");
 		expect(formatUsd(1.234)).toBe("$1.23");
-		expect(summarize({ calls: 0, tokens: 0, failed: 1, usd: 0 })).toContain("1 failed");
+		expect(summarize({ redirects: 0, calls: 0, tokens: 0, failed: 1, usd: 0 })).toContain("1 failed");
 	});
 });
