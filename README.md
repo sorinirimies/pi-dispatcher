@@ -103,7 +103,7 @@ Full reads are redirected to `bulk_read` when a file passes `minLines` (350) **o
 
 ## Cheaper reads
 
-`bulk_read` takes `path:100-200` to send only those lines, and `grep` (a regex, with `context` lines, default 5) to send only the matching parts. Line numbers stay those of the file. The same files and question asked twice in a session are answered from a cache without a worker call. Set a `fallback` model per profile in the config (or `/junior fallback`) to retry once when the worker fails.
+`bulk_read` takes `path:100-200` to send only those lines, and `grep` (a regex, with `context` lines, default 5) to send only the matching parts. Line numbers stay those of the file. The same files and question asked twice in a session are answered from a cache without a worker call. Set a `fallback` model per profile in the config (or `/junior fallback p/m`) to retry once when the worker fails.
 
 ## Savings
 
