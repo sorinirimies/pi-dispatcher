@@ -3,6 +3,13 @@
 Generated from [Conventional Commits](https://www.conventionalcommits.org) by
 [git-cliff](https://git-cliff.org). Do not edit by hand.
 
+## [0.1.2](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.2) — 2026-12-05
+
+
+### 🔧 Build & CI
+
+- Codeberg is a mirror only; drop the Forgejo workflows ([`64a4593`](https://github.com/sorinirimies/pi-junior/commit/64a4593b08eafbde18b9d00e8e214db04f8fd150))
+- Run macOS nightly in macos.yml, not on every push ([`8a32477`](https://github.com/sorinirimies/pi-junior/commit/8a32477efedad9f5b7e2e5e3bb338477bc9158ea))
 ## [0.1.1](https://github.com/sorinirimies/pi-junior/releases/tag/v0.1.1) — 2026-12-04
 
 
